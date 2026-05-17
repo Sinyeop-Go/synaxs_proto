@@ -1,0 +1,84 @@
+cmake_minimum_required(VERSION 3.14)
+project(sinaxis-proto-tests)
+
+set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+include(FetchContent)
+FetchContent_Declare(
+  googletest
+  URL https://github.com/google/googletest/archive/refs/tags/release-1.12.1.zip
+)
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(googletest)
+
+enable_testing()
+
+include_directories(
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/HAL
+    ${CMAKE_CURRENT_SOURCE_DIR}/utils
+)
+
+# NVM DAL source files
+set(NVM_SOURCES
+    DAL/nvm/nvm.c
+    utils/crc/crc.c
+    mocks/mock_nvm.c
+)
+
+add_executable(
+  nvm_test
+  Tests/test_nvm.cpp
+  ${NVM_SOURCES}
+)
+
+target_link_libraries(
+  nvm_test
+  gtest_main
+)
+
+# Add FAST_CRC definition to enable table-based CRC for better performance
+target_compile_definitions(nvm_test PRIVATE FAST_CRC)
+
+include(GoogleTest)
+gtest_discover_tests(nvm_test)
+
+# VDC DAL source files
+set(VDC_SOURCES
+    DAL/vdc/vdc.c
+    mocks/mock_vdc.c
+)
+
+add_executable(
+  vdc_test
+  Tests/test_vdc.cpp
+  ${VDC_SOURCES}
+)
+
+target_link_libraries(
+  vdc_test
+  gtest_main
+)
+
+gtest_discover_tests(vdc_test)
+
+# Temp DAL source files
+set(TEMP_SOURCES
+    DAL/temp/temp.c
+    mocks/mock_temp.c
+)
+
+add_executable(
+  temp_test
+  Tests/test_temp.cpp
+  ${TEMP_SOURCES}
+)
+
+target_link_libraries(
+  temp_test
+  gtest_main
+)
+
+gtest_discover_tests(temp_test)
