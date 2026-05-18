@@ -5,6 +5,7 @@ description: This document lists the guided workflows available for orchestratin
 📟 Embedded & Firmware
 📟 Embedded V-Model Development (embedded-v-model-dev)
 임베디드 소프트웨어를 위한 V-Model 기반의 순차적 TDD 개발 프로세스
+Phase 순서대로 진행해야고 진행할때 skills에 있는 스킬들을 최소 한 개 이상 사용해야할 것
 각 Artifact들은 docs/에 기록해야함
 
 Outcome: 고신뢰성 임베디드 소스 코드, 설계 다이어그램, 단위 테스트, CI/CD 파이프라인 및 AppImage 패키지.

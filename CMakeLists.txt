@@ -82,3 +82,23 @@ target_link_libraries(
 )
 
 gtest_discover_tests(temp_test)
+
+# Encoder DAL source files
+set(ENCODER_SOURCES
+    DAL/encoder/encoder.c
+    mocks/mock_encoder.c
+)
+
+add_executable(
+  encoder_test
+  Tests/test_encoder.cpp
+  ${ENCODER_SOURCES}
+)
+
+target_link_libraries(
+  encoder_test
+  gtest_main
+)
+
+gtest_discover_tests(encoder_test)
+

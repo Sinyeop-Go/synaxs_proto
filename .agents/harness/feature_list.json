@@ -1,0 +1,92 @@
+{
+  "features": [
+    {
+      "id": "feat-nvm-dal",
+      "name": "Non-Volatile Memory (NVM) DAL",
+      "description": "플래시/EEPROM 쓰기 시 CRC 체크섬(CRC-16/32)을 자동 생성 및 검증하는 데이터 무결성 추상화 레이어",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "mocks/mock_nvm.c 및 Tests/test_nvm.cpp 테스트 100% 통과"
+    },
+    {
+      "id": "feat-vdc-dal",
+      "name": "DC Link Voltage (VDC) DAL",
+      "description": "DC Link 전압 ADC 입력을 취득하여 선형 변환 게인/오프셋 스케일링을 거쳐 LPF 필터링 및 과전압(OVP)/저전압(UVP) 감지 제어",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "mocks/mock_vdc.c 및 Tests/test_vdc.cpp 테스트 100% 통과"
+    },
+    {
+      "id": "feat-temp-dal",
+      "name": "Temperature (TEMP) DAL",
+      "description": "모터/IPM 온도를 NTC 서미스터 등 비선형 곡선을 통해 스케일링하고 과온(OTP)/저온(UTP) 판정 및 단선 진단 수행",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "mocks/mock_temp.c 및 Tests/test_temp.cpp 테스트 100% 통과"
+    },
+    {
+      "id": "feat-encoder-dal",
+      "name": "Encoder Interface DAL",
+      "description": "함수 포인터 기반 인코더 HAL 추상화 및 모의(Mock) 드라이버 구현",
+      "dependencies": [],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-gatedriver-dal",
+      "name": "Gate Driver Interface DAL",
+      "description": "PWM 출력을 처리하고 모터 상전압 인가 및 게이트 상태 감시를 수행하는 드라이버 HAL 추상화",
+      "dependencies": [],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-current-dal",
+      "name": "Current Sense Interface DAL",
+      "description": "3상 전류 취득 및 모의 션트 저항 변환 처리를 위한 HAL 추상화",
+      "dependencies": [],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-cia402-fsm",
+      "name": "CiA402 Drive FSM",
+      "description": "CiA402 표준 드라이브 프로파일 상태 머신(FSM) 모듈 구현 및 상태 천이 이벤트 핸들러 제공",
+      "dependencies": [],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-supervisor",
+      "name": "Supervisor Protection & Interlock",
+      "description": "OVP, UVP, OTP, OCP 및 단선 감지 발생 시 PWM 출력 차단 인터락을 처리하는 중앙 보호 장치",
+      "dependencies": ["feat-vdc-dal", "feat-temp-dal", "feat-cia402-fsm"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-ssl-system",
+      "name": "System Safety Layer (SSL) Storage & Logging",
+      "description": "안전 블랙박스용 순환 로그 버퍼 및 NVM 연동 CRC-32 기반 결함 이력 저장 매니저",
+      "dependencies": ["feat-nvm-dal", "feat-supervisor"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-modbus-rtu",
+      "name": "Modbus RTU over POSIX Pipe Mock",
+      "description": "POSIX Pipe 기반 가상 UART 모의 채널을 연동하여 Read/Write 기능 코드를 검증하는 Modbus RTU 스택",
+      "dependencies": ["feat-cia402-fsm", "feat-ssl-system"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-digital-twin-sim",
+      "name": "Servo Drive Digital Twin Simulation Engine",
+      "description": "PMSM RK4 가상 물리 모델을 16kHz 루프에서 구동하여 제어 궤적 추종 무결성을 모의 구현하고 피드백 제어 통합",
+      "dependencies": ["feat-encoder-dal", "feat-gatedriver-dal", "feat-current-dal", "feat-supervisor", "feat-cia402-fsm"],
+      "status": "todo",
+      "evidence": ""
+    }
+  ]
+}

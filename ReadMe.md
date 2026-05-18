@@ -1,4 +1,4 @@
-# Sinaxis-Proto (Embedded & Servo Control Abstraction Prototype)
+# Synaxs-Proto (Embedded & Servo Control Abstraction Prototype)
 
 본 프로젝트는 고신뢰성 임베디드 및 서보 제어 시스템을 위해 하드웨어 독립적인 아키텍처를 정의하고, 기능 안전과 모듈화를 극대화한 HAL/DAL(Hardware/Device Abstraction Layer) 아키텍처의 C/C++ 기반 프로토타입입니다.
 
@@ -28,9 +28,9 @@ sinaxis-proto/
 │   ├── temp/              # 온도 입력 및 비선형 센서 스케일러, OTP/UTP 보호 모듈
 │   └── drivers.h          # 공통 드라이버 등록 인터페이스
 ├── mocks/                 # 단위 테스트용 하드웨어 시뮬레이터 (Mock 드라이버)
-│   ├── mock_nvm.c/.h      
-│   ├── mock_vdc.c/.h      
-│   └── mock_temp.c/.h     
+│   ├── mock_nvm.c/.h
+│   ├── mock_vdc.c/.h
+│   └── mock_temp.c/.h
 ├── Tests/                 # Google Test 프레임워크 기반의 유닛 테스트 코드
 │   ├── test_nvm.cpp
 │   ├── test_vdc.cpp
