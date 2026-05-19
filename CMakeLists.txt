@@ -102,3 +102,23 @@ target_link_libraries(
 
 gtest_discover_tests(encoder_test)
 
+# GateDriver DAL source files
+set(GATEDRIVER_SOURCES
+    DAL/gatedriver/gatedriver.c
+    mocks/mock_gatedriver.c
+)
+
+add_executable(
+  gatedriver_test
+  Tests/test_gatedriver.cpp
+  ${GATEDRIVER_SOURCES}
+)
+
+target_link_libraries(
+  gatedriver_test
+  gtest_main
+)
+
+gtest_discover_tests(gatedriver_test)
+
+
