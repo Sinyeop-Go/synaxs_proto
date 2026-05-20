@@ -19,6 +19,10 @@ include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/HAL
     ${CMAKE_CURRENT_SOURCE_DIR}/utils
+    ${CMAKE_CURRENT_SOURCE_DIR}/Control
+    ${CMAKE_CURRENT_SOURCE_DIR}/Control/foc
+    ${CMAKE_CURRENT_SOURCE_DIR}/Control/pid
+    ${CMAKE_CURRENT_SOURCE_DIR}/Control/current
 )
 
 # NVM DAL source files
@@ -120,5 +124,47 @@ target_link_libraries(
 )
 
 gtest_discover_tests(gatedriver_test)
+
+# Current DAL source files
+set(CURRENT_SOURCES
+    DAL/current/current.c
+    mocks/mock_current.c
+)
+
+add_executable(
+  current_test
+  Tests/test_current.cpp
+  ${CURRENT_SOURCES}
+)
+
+target_link_libraries(
+  current_test
+  gtest_main
+)
+
+gtest_discover_tests(current_test)
+
+
+# Current Controller source files
+set(CURRENT_CONTROLLER_SOURCES
+    Control/current/current_controller.c
+    Control/foc/foc.c
+    Control/pid/pid.c
+)
+
+add_executable(
+  current_controller_test
+  Tests/test_current_controller.cpp
+  ${CURRENT_CONTROLLER_SOURCES}
+)
+
+target_link_libraries(
+  current_controller_test
+  gtest_main
+)
+
+gtest_discover_tests(current_controller_test)
+
+
 
 
