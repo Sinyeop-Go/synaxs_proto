@@ -1,0 +1,255 @@
+{
+  "project": "sinaxis-proto",
+  "description": "PMSM 서보 드라이브 펌웨어 + ROS2 모터 plant 시뮬레이션 피처 트래커. 평면 배열 + 의존성 그래프 + 상태 머신.",
+  "stateMachine": {
+    "states": ["todo", "in_progress", "done", "blocked"],
+    "transitions": [
+      "todo -> in_progress",
+      "in_progress -> done",
+      "in_progress -> blocked",
+      "todo -> blocked",
+      "blocked -> todo",
+      "blocked -> in_progress"
+    ],
+    "invariants": [
+      "in_progress 상태인 feature는 항상 정확히 하나 (단일 작업 원칙, One Feature at a time)",
+      "todo -> in_progress 전이는 dependencies가 모두 done일 때만 허용",
+      "done 전이는 DoD(빌드+테스트 통과, 컨벤션 준수, 문서 갱신) 충족 시에만"
+    ]
+  },
+  "features": [
+    {
+      "id": "feat-nvm-dal",
+      "name": "Non-Volatile Memory (NVM) DAL",
+      "description": "플래시/EEPROM 쓰기 시 CRC 체크섬(CRC-16/32)을 자동 생성·검증하는 데이터 무결성 추상화 레이어",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "Tests/test_nvm.cpp Google Test 통과 (ctest)"
+    },
+    {
+      "id": "feat-vdc-dal",
+      "name": "DC Link Voltage (VDC) DAL",
+      "description": "DC Link 전압 ADC 입력을 선형 변환 게인/오프셋 스케일링 후 LPF 필터링, 과전압(OVP)/저전압(UVP) 감지",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "Tests/test_vdc.cpp Google Test 통과 (ctest)"
+    },
+    {
+      "id": "feat-temp-dal",
+      "name": "Temperature (TEMP) DAL",
+      "description": "모터/IPM 온도를 NTC 서미스터 등 비선형 곡선으로 스케일링, 과온(OTP)/저온(UTP) 판정 및 단선 진단",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "Tests/test_temp.cpp Google Test 통과 (ctest)"
+    },
+    {
+      "id": "feat-encoder-dal",
+      "name": "Encoder Interface DAL",
+      "description": "함수 포인터 기반 인코더 HAL 추상화(싱글턴/멀티턴/결합형 절대치) 및 순수 C Mock 드라이버",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "Tests/test_encoder.cpp Google Test 통과 (ctest)"
+    },
+    {
+      "id": "feat-gatedriver-dal",
+      "name": "Gate Driver Interface DAL",
+      "description": "PWM 듀티 출력 인가 및 게이트 상태 감시를 수행하는 드라이버 HAL 추상화",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "Tests/test_gatedriver.cpp Google Test 통과 (ctest)"
+    },
+    {
+      "id": "feat-current-dal",
+      "name": "Current Sense Interface DAL",
+      "description": "3상 전류 취득 및 모의 션트 저항 변환 처리를 위한 HAL 추상화",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "Tests/test_current.cpp Google Test 통과 (ctest)"
+    },
+    {
+      "id": "feat-current-controller",
+      "name": "FOC Current Controller",
+      "description": "Clarke→Park→dq PI→역Park→SVPWM 전류 제어기 (MCU 이식 대상 C 코어)",
+      "dependencies": ["feat-current-dal", "feat-gatedriver-dal", "feat-encoder-dal"],
+      "status": "done",
+      "evidence": "Tests/test_current_controller.cpp Google Test 통과 (ctest)"
+    },
+
+    {
+      "id": "feat-build-separation",
+      "name": "빌드 타깃 3분할 (drive-C / plant-C++ / ros-node-C++)",
+      "description": "Phase 0. drive 코어(순수 C, ROS 비의존) · motor plant(C++) · ROS2 노드(C++)를 별도 CMake 타깃으로 분리해 이식성 경계를 빌드 레벨에서 강제. SI/rad/초 단위 정책 문서화.",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "drive_core STATIC 라이브러리(Control+DAL+utils, FAST_CRC) 단독 빌드 성공(libdrive_core.a). 7개 테스트가 drive_core 링크로 전환 후 ctest 47/47 통과. plant/ros_node 가드 스캐폴딩(소스/ROS2 부재 시 비활성). docs/Requirements/build-separation.md + docs/Design/{build-separation,units}.md 작성."
+    },
+    {
+      "id": "feat-imotorplant-iface",
+      "name": "IMotorPlant C++ 인터페이스",
+      "description": "Phase 0. 모든 모터 모델이 공유하는 경계. PlantInput(v_u,v_v,v_w,v_dc)/PlantOutput(theta_m,omega_m,i_uvw,torque) 구조체 + MotorParams + reset()/step(dt)/setLoadTorque() 순수가상.",
+      "dependencies": ["feat-build-separation"],
+      "status": "done",
+      "evidence": "plant/imotorplant.hpp(namespace plant, double, camelCase+단위접미사) + MotorParams/PlantInput/PlantOutput 값타입. motor_plant INTERFACE 라이브러리 + imotorplant_test 계약 테스트 4케이스(기본값/다형성/reset/부하토크) 통과. ctest 51/51(회귀 0). docs/Requirements/imotorplant.md + docs/Design/imotorplant.md."
+    },
+    {
+      "id": "feat-driveport-iface",
+      "name": "DrivePort C 함수포인터 격리 경계",
+      "description": "Phase 0. 드라이브 코어를 하드웨어/시뮬에서 격리하는 C 인터페이스. read_phase_currents/read_encoder/write_pwm_duty/get_vdc 함수 포인터. 시뮬=ROS 토픽, MCU=레지스터에 바인딩. 코어 코드 불변.",
+      "dependencies": ["feat-build-separation"],
+      "status": "in_progress",
+      "evidence": ""
+    },
+    {
+      "id": "feat-sim-loop-skeleton",
+      "name": "시뮬 루프 골격 + 로깅 + 플롯",
+      "description": "Phase 0. 고정 dt 틱 시뮬레이션 루프 골격 + CSV 데이터 로깅 + Python/matplotlib 플롯 스크립트(i_d,i_q,θ,ω 즉시 시각화).",
+      "dependencies": ["feat-imotorplant-iface"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-plant-transform",
+      "name": "Plant 내부 UVW↔dq 변환 (M1)",
+      "description": "Phase 1. plant 내부에서 abc→αβ(Clarke)→dq(Park) 및 역변환. amplitude-invariant/power-invariant 컨벤션 하나로 통일. round-trip 및 균형 3상→dq 상수(DC) 검증.",
+      "dependencies": ["feat-imotorplant-iface"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-pmsm-dq-core",
+      "name": "PMSM dq 동역학 코어 (M2)",
+      "description": "Phase 2. dq 좌표 전류 적분(Forward Euler). v_d/v_q 전압식, speed coupling(ω_e·L·i), 토크식 T=(3/2)P[λm·iq+(Ld-Lq)id·iq]. 회전자 클램프 step 전압→전기 시정수 L/R 1차 응답 확인.",
+      "dependencies": ["feat-plant-transform"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-discrete-timing",
+      "name": "이산 적분 & 멀티레이트 타이밍 (M4)",
+      "description": "Phase 2. dt 안정성 경계(최빠른 시정수의 1/10 이하), 필요 시 RK4 승급, plant tick>전류>속도>위치 카운터 데시메이션, 단위 일관성·적분 순서 1-tick 지연 관리. dt 스윕으로 발산 임계점 관찰.",
+      "dependencies": ["feat-pmsm-dq-core"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-mechanical-dynamics",
+      "name": "기계 동역학 + 전기-기계 커플링 (M3)",
+      "description": "Phase 3. J·dω/dt=T-B·ω-τ_load, dθ/dt=ω, θ_e=P·θ_m 피드백. i_q 주입→가속→정상상태 속도. speed coupling(ω_e·L·i) 부호 버그 점검.",
+      "dependencies": ["feat-pmsm-dq-core"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-spmsm-model",
+      "name": "SPMSM 모델 (Ld=Lq)",
+      "description": "Phase 4. IMotorPlant 구현체 첫 모델. 표면부착형 영구자석(Ld=Lq, 릴럭턴스 토크 0). 다형성 계약 검증의 기준 모델.",
+      "dependencies": ["feat-mechanical-dynamics"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-ipmsm-model",
+      "name": "IPMSM 모델 (Ld≠Lq, 릴럭턴스 토크)",
+      "description": "Phase 4. 매입형. Ld≠Lq로 릴럭턴스 토크 항이 살아있음. 같은 드라이브 코드로 모델 교체 동작(인터페이스 계약) 검증.",
+      "dependencies": ["feat-spmsm-model"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-afpm-model",
+      "name": "AFPM 모델 (파라미터 교체)",
+      "description": "Phase 4. 축방향 자속. dq 코어 동일, 파라미터만 교체해 수용되는지 확인(인터페이스 무변경 입증).",
+      "dependencies": ["feat-spmsm-model"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-bldc-model",
+      "name": "(옵션) BLDC 사다리꼴 + 6-step",
+      "description": "Phase 4 옵션. 사다리꼴 역기전력 e(θ_e), 홀센서 모델, 6-step 정류. dq가 아닌 abc 역기전력 프로파일 직접. 6-step 정류 검증 시에만.",
+      "dependencies": ["feat-mechanical-dynamics"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-drive-core-c",
+      "name": "드라이브 코어 순수 C + FOC 풀루프",
+      "description": "Phase 5. drive 코어를 순수 C로, DrivePort 뒤에 하드웨어 격리. 실제 FOC(Clarke/Park/SVPWM)를 plant에 물려 풀 루프. no malloc / float 통일 / 표준 C / ISR 모양 고정주기 함수.",
+      "dependencies": ["feat-driveport-iface", "feat-spmsm-model"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-cascade-loops",
+      "name": "캐스케이드 제어 루프 (전류→속도→위치)",
+      "description": "Phase 5. 전류 루프 → 속도 루프 → 위치 루프 순으로 닫으며 멀티레이트 적용. 16kHz 전류 루프 기준 데시메이션.",
+      "dependencies": ["feat-drive-core-c"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-ds402-fsm",
+      "name": "DS402/CiA402 드라이브 상태머신",
+      "description": "Phase 5. CiA402 표준 드라이브 프로파일 상태머신 + 상태 천이 이벤트 핸들러.",
+      "dependencies": ["feat-drive-core-c"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-portability-litmus",
+      "name": "이식성 리트머스 (ROS 비의존 독립빌드)",
+      "description": "Phase 5. C 코어가 ROS/C++ 의존 없이 독립 컴파일 + munit 단위테스트 통과. 빌드 분리로 경계 강제(코어에 ROS 누수 시 이식성 깨짐).",
+      "dependencies": ["feat-drive-core-c"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-lockstep-clock",
+      "name": "Lock-step 가상시간 (/clock + use_sim_time)",
+      "description": "Phase 6. /clock 토픽 발행 + 전 노드 use_sim_time=true로 결정론적 lock-step. 가상시간(적분 dt) vs 벽시계 분리. N번 돌려도 동일 결과.",
+      "dependencies": ["feat-sim-loop-skeleton"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-drive-node",
+      "name": "drive_node (ROS2 C++ 래퍼)",
+      "description": "Phase 6. FOC→SVPWM→인버터. DC 링크는 노드 내부 상태. 16kHz 전류 루프는 토픽이 아닌 노드 내부 가상 틱. extern C로 C 코어를 얇게 감쌈.",
+      "dependencies": ["feat-drive-core-c", "feat-lockstep-clock"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-plant-node",
+      "name": "motor_plant_node (ROS2 C++ 래퍼)",
+      "description": "Phase 6. UVW 상전압 입력→dq 적분→토크→기계 적분. 전기 시정수상 더 촘촘하면 내부 2~4 서브스텝 적분(plant만 32~64kHz) 또는 RK4.",
+      "dependencies": ["feat-spmsm-model", "feat-lockstep-clock"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-topic-wiring",
+      "name": "토픽 배선 + 커스텀 msg",
+      "description": "Phase 6. /motor/phase_voltage, /motor/phase_current, /motor/encoder 연결. 고정밀 피드백 정합 시 i/θ/ω를 공통 타임스탬프 커스텀 msg로 묶음.",
+      "dependencies": ["feat-drive-node", "feat-plant-node"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-joint-states-rviz",
+      "name": "joint_states + URDF RViz 시각화",
+      "description": "Phase 6. θ_m → /joint_states 퍼블리시, URDF가 RViz에서 3D 모션으로 움직이는지. RViz=3D 모션 전용(파형 아님).",
+      "dependencies": ["feat-plant-node"],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-rosbag-plot",
+      "name": "rosbag2 기록 + PlotJuggler 파형",
+      "description": "Phase 6. 관심 토픽(UVW,i_uvw,i_dq,θ,ω,torque) rosbag2 기록(고주파/저주파 토픽 분리) → PlotJuggler/matplotlib 오프라인 오실로스코프식 파형 분석.",
+      "dependencies": ["feat-topic-wiring"],
+      "status": "todo",
+      "evidence": ""
+    }
+  ]
+}
