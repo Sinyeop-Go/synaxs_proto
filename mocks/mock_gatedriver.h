@@ -94,10 +94,19 @@ uint32_t Mock_GateDriver_GetResetCount(void);
 
 /**
  * @brief Get the last state written to physical Gate Enable.
- * 
+ *
  * @return bool Last physical enable state (true: Enabled, false: Disabled)
  */
 bool Mock_GateDriver_GetPhysicalEnableState(void);
+
+/**
+ * @brief Get the last 3-phase PWM duty written via writeDuty.
+ *
+ * 시뮬레이션에서는 이 캡처값이 모터 플랜트로 전달되는 듀티 명령에 해당한다.
+ *
+ * @return PwmDuty_t Last written normalized duty (0.0 ~ 1.0)
+ */
+PwmDuty_t Mock_GateDriver_GetLastDuty(void);
 
 #ifdef __cplusplus
 }

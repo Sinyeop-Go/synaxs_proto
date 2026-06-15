@@ -92,36 +92,36 @@
       "evidence": "plant/imotorplant.hpp(namespace plant, double, camelCase+단위접미사) + MotorParams/PlantInput/PlantOutput 값타입. motor_plant INTERFACE 라이브러리 + imotorplant_test 계약 테스트 4케이스(기본값/다형성/reset/부하토크) 통과. ctest 51/51(회귀 0). docs/Requirements/imotorplant.md + docs/Design/imotorplant.md."
     },
     {
-      "id": "feat-driveport-iface",
-      "name": "DrivePort C 함수포인터 격리 경계",
-      "description": "Phase 0. 드라이브 코어를 하드웨어/시뮬에서 격리하는 C 인터페이스. read_phase_currents/read_encoder/write_pwm_duty/get_vdc 함수 포인터. 시뮬=ROS 토픽, MCU=레지스터에 바인딩. 코어 코드 불변.",
+      "id": "feat-gatedriver-pwm",
+      "name": "게이트드라이버 PWM 듀티 출력 seam",
+      "description": "Phase 0. 별도 DrivePort/PwmInterface 모듈을 만들지 않고(중복·YAGNI), 기존 GateDriverInterface_t에 writeDuty 함수포인터 + GateDriver_SetDuty + PwmDuty_t를 추가. 입력단(current/encoder/vdc) DAL seam과 대칭으로 출력단을 게이트드라이버 단일 추상화에 둠. 시뮬=mock이 SimulationBridge로 듀티 전달, MCU=벤더 PWM HAL. PWM 펄스/데드타임 생성은 여전히 타이머 위임. Fault 래치 시 0 듀티 강제(하드 안전).",
       "dependencies": ["feat-build-separation"],
-      "status": "in_progress",
-      "evidence": ""
+      "status": "done",
+      "evidence": "gatedriver_test 8/8 통과(신규 SetDutyForwardsWhenNotFault/SetDutyForcesZeroOnFault/SetDutyNullHandling). 전체 ctest 54/54 통과(51→54, 회귀 0). RED 선행 확인(컴파일 실패→GREEN). docs Requirements/Design gatedriver 갱신(Decision Log 4.4)."
     },
     {
       "id": "feat-sim-loop-skeleton",
       "name": "시뮬 루프 골격 + 로깅 + 플롯",
-      "description": "Phase 0. 고정 dt 틱 시뮬레이션 루프 골격 + CSV 데이터 로깅 + Python/matplotlib 플롯 스크립트(i_d,i_q,θ,ω 즉시 시각화).",
+      "description": "Phase 0. 고정 dt 틱 시뮬레이션 루프 골격(sim/sim_loop) + CSV 데이터 로깅(writeCsv, 캡처와 분리) + Python/matplotlib 플롯 스크립트(scripts/plot_sim.py, θ·ω·T). placeholder DummyPlant(feat-spmsm-model에서 교체)로 개루프 구동. ROS 무의존, motor_plant 인터페이스만 의존.",
       "dependencies": ["feat-imotorplant-iface"],
-      "status": "todo",
-      "evidence": ""
+      "status": "done",
+      "evidence": "sim_loop_test 5/5 통과(ProducesRequestedSampleCount/TimeAdvancesByFixedDt/DummyPlantAcceleratesUnderPositiveInput/InvalidConfigReturnsEmpty/WriteCsvCreatesHeaderAndRows). RED 선행(스텁 4실패)→GREEN. sim_runner 스모크: 2000틱→CSV 2001행, ω 0→19rad/s(1차응답 타당). 전체 ctest 59/59(54→59, 회귀 0). docs Requirements/Design/Tests/sim-loop-skeleton 작성."
     },
     {
       "id": "feat-plant-transform",
       "name": "Plant 내부 UVW↔dq 변환 (M1)",
-      "description": "Phase 1. plant 내부에서 abc→αβ(Clarke)→dq(Park) 및 역변환. amplitude-invariant/power-invariant 컨벤션 하나로 통일. round-trip 및 균형 3상→dq 상수(DC) 검증.",
+      "description": "Phase 1. plant 내부에서 abc→αβ(Clarke)→dq(Park) 및 역변환을 double로 구현(plant/plant_transform). amplitude-invariant 컨벤션으로 드라이브 코어(Control/foc, float)와 통일. 코어 float FOC_*는 미사용·불변(A안). round-trip 및 균형 3상→dq 상수(DC) + 코어 일치 검증.",
       "dependencies": ["feat-imotorplant-iface"],
-      "status": "todo",
-      "evidence": ""
+      "status": "done",
+      "evidence": "plant_transform_test 5/5 통과(ClarkeInvClarkeRoundTrip/ParkInvParkRoundTrip/FullRoundTrip/BalancedSinusoidGivesConstantDq/ConventionMatchesDriveCore). ConventionMatchesDriveCore가 plant(double)≈코어 FOC_*(float) float오차내 일치 입증. RED 선행(스텁 5실패)→GREEN. 전체 ctest 64/64(59→64, 회귀 0). docs Requirements/Design/Tests/plant-transform 작성."
     },
     {
       "id": "feat-pmsm-dq-core",
       "name": "PMSM dq 동역학 코어 (M2)",
-      "description": "Phase 2. dq 좌표 전류 적분(Forward Euler). v_d/v_q 전압식, speed coupling(ω_e·L·i), 토크식 T=(3/2)P[λm·iq+(Ld-Lq)id·iq]. 회전자 클램프 step 전압→전기 시정수 L/R 1차 응답 확인.",
+      "description": "Phase 2. dq 좌표 전류 적분(Forward Euler). v_d/v_q 전압식, speed coupling(ω_e·L·i), 토크식 T=(3/2)P[λm·iq+(Ld-Lq)id·iq]. 회전자 클램프 step 전압→전기 시정수 L/R 1차 응답 확인. plant/pmsm_dq(pmsmDqStep+pmsmTorqueNm, double, 순수함수). SPMSM/IPMSM 공통 — 파라미터(MotorParams)만 차이. IMotorPlant 결선은 feat-spmsm-model.",
       "dependencies": ["feat-plant-transform"],
-      "status": "todo",
-      "evidence": ""
+      "status": "done",
+      "evidence": "pmsm_dq_test 5/5 통과(SingleStepFromZeroMatchesAnalytic/SpeedCouplingCrossTermSigns/FirstOrderResponseRotorClamped/TorqueEquationSalientAndNonSalient/InvalidParamsReturnsPrevUnchanged). 회전자클램프 1차응답 τ=Ld/R·정상상태 v_d/R 검증, speed coupling 부호·토크식(돌극/비돌극) 해석값 일치. RED 선행(스텁 5실패)→GREEN. 전체 ctest 69/69(64→69, 회귀 0). docs Requirements/Design/Tests/pmsm-dq-core 작성."
     },
     {
       "id": "feat-discrete-timing",
@@ -134,34 +134,34 @@
     {
       "id": "feat-mechanical-dynamics",
       "name": "기계 동역학 + 전기-기계 커플링 (M3)",
-      "description": "Phase 3. J·dω/dt=T-B·ω-τ_load, dθ/dt=ω, θ_e=P·θ_m 피드백. i_q 주입→가속→정상상태 속도. speed coupling(ω_e·L·i) 부호 버그 점검.",
+      "description": "Phase 3. J·dω/dt=T-B·ω-τ_load, dθ/dt=ω, θ_e=P·θ_m 피드백. plant/mechanical(mechanicalStep semi-implicit Euler + electricalAngleRad [0,2π) 래핑, double, 순수함수). 정상상태 ω=(T-τ_load)/B, 기계 시정수 J/B.",
       "dependencies": ["feat-pmsm-dq-core"],
-      "status": "todo",
-      "evidence": ""
+      "status": "done",
+      "evidence": "mechanical_test 6/6 통과(SingleStepMatchesAnalytic/SteadyStateSpeedFromConstantTorque/LoadTorqueReducesSteadySpeed/AngleIntegratesVelocity/ElectricalAngleWrap/InvalidParamsReturnsPrevUnchanged). 기계 1차응답 τ=J/B·정상상태 (T-τ_load)/B 검증. RED 선행(스텁 6실패)→GREEN. 전체 ctest 75/75(69→75, 회귀 0). docs Requirements/Design/Tests/mechanical-dynamics 작성."
     },
     {
       "id": "feat-spmsm-model",
       "name": "SPMSM 모델 (Ld=Lq)",
-      "description": "Phase 4. IMotorPlant 구현체 첫 모델. 표면부착형 영구자석(Ld=Lq, 릴럭턴스 토크 0). 다형성 계약 검증의 기준 모델.",
+      "description": "Phase 4. IMotorPlant 구현체 첫 모델. plant/pmsm_plant(PmsmPlant) — 변환(M1)+전기(M2)+기계(M3)를 한 틱(상전압→clarke→park→pmsmDqStep→토크→mechanicalStep→θ_e→invPark→invClarke→상전류)으로 조립. 단일 dt·단일 θ_e(시작시점). SPMSM=Ld=Lq 파라미터. 다형성 계약 검증 기준 모델. ※ sim_runner의 DummyPlant 교체는 회전자각 피드백 구동(FOC) 필요 → Phase 5로 연기.",
       "dependencies": ["feat-mechanical-dynamics"],
-      "status": "todo",
-      "evidence": ""
+      "status": "done",
+      "evidence": "pmsm_plant_test 6/6 통과(ResetThenZeroInputStaysAtRest/UsableThroughIMotorPlantInterface/QAxisVoltageSpinsRotorUp/ReverseQAxisVoltageReversesDirection/HigherLoadGivesLowerSteadySpeed/SpmsmProducesPositiveTorqueUnderQAxisDrive). field-aligned 구동으로 가속→정착·부호·부하 의존 검증(전기↔기계 폐루프 배선). RED 선행(핵심 4실패)→GREEN. 전체 ctest 81/81(75→81, 회귀 0). docs Requirements/Design/Tests/spmsm-model 작성."
     },
     {
       "id": "feat-ipmsm-model",
       "name": "IPMSM 모델 (Ld≠Lq, 릴럭턴스 토크)",
-      "description": "Phase 4. 매입형. Ld≠Lq로 릴럭턴스 토크 항이 살아있음. 같은 드라이브 코드로 모델 교체 동작(인터페이스 계약) 검증.",
+      "description": "Phase 4. 매입형. Ld≠Lq로 릴럭턴스 토크 항이 살아있음. 같은 PmsmPlant 코드에 MotorParams(Ld≠Lq)만 바꿔 동작(다형성=파라미터). plant/motor_presets.hpp(spmsmPreset/ipmsmPreset, 헤더 전용)에 프리셋. 새 물리 파일 없음.",
       "dependencies": ["feat-spmsm-model"],
-      "status": "todo",
-      "evidence": ""
+      "status": "done",
+      "evidence": "ipmsm_model_test 3/3 통과(PresetsSanity/SamePlantCodeRunsIpmsm/ReluctanceTorqueActiveForIpmsm). 코드 불변 — Ld≠Lq 프리셋만으로 PmsmPlant 가속 + 릴럭턴스 토크 (3/2)P(Ld-Lq)id·iq 활성 입증. RED(motor_presets.hpp 부재 컴파일실패)→GREEN. 전체 ctest 84/84(81→84, 회귀 0). docs Requirements/Design/Tests/ipmsm-model 작성."
     },
     {
       "id": "feat-afpm-model",
       "name": "AFPM 모델 (파라미터 교체)",
-      "description": "Phase 4. 축방향 자속. dq 코어 동일, 파라미터만 교체해 수용되는지 확인(인터페이스 무변경 입증).",
+      "description": "Phase 4. 축방향 자속. dq 코어 동일, 파라미터만 교체해 수용되는지 확인(인터페이스 무변경 입증). motor_presets.hpp에 afpmPreset 추가 + 테스트. ipmsm-model과 동일 패턴(새 물리 없음).",
       "dependencies": ["feat-spmsm-model"],
-      "status": "todo",
-      "evidence": ""
+      "status": "done",
+      "evidence": "afpm_model_test 2/2 통과(AfpmPresetSanity/SamePlantCodeRunsAfpm). 코드 불변 — afpmPreset(극쌍수8 등) 추가만으로 같은 PmsmPlant 가속. RED(afpmPreset 미정의 컴파일실패)→GREEN. 전체 ctest 86/86(84→86, 회귀 0). docs Requirements/Design/Tests/afpm-model 작성. SPMSM/IPMSM/AFPM 다형성=파라미터 확정."
     },
     {
       "id": "feat-bldc-model",
@@ -174,9 +174,9 @@
     {
       "id": "feat-drive-core-c",
       "name": "드라이브 코어 순수 C + FOC 풀루프",
-      "description": "Phase 5. drive 코어를 순수 C로, DrivePort 뒤에 하드웨어 격리. 실제 FOC(Clarke/Park/SVPWM)를 plant에 물려 풀 루프. no malloc / float 통일 / 표준 C / ISR 모양 고정주기 함수.",
-      "dependencies": ["feat-driveport-iface", "feat-spmsm-model"],
-      "status": "todo",
+      "description": "Phase 5. drive 코어를 순수 C로, DAL 함수포인터(게이트드라이버 writeDuty 등) 뒤에 하드웨어 격리. 실제 FOC(Clarke/Park/SVPWM)를 plant에 물려 풀 루프. no malloc / float 통일 / 표준 C / ISR 모양 고정주기 함수. sim 측에서 드라이브 코어(C) ↔ PmsmPlant(C++) 결선 — sim_runner의 DummyPlant 교체 지점.",
+      "dependencies": ["feat-gatedriver-pwm", "feat-spmsm-model"],
+      "status": "in_progress",
       "evidence": ""
     },
     {

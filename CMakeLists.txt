@@ -115,6 +115,51 @@ add_executable(imotorplant_test Tests/test_imotorplant.cpp)
 target_link_libraries(imotorplant_test motor_plant gtest_main)
 gtest_discover_tests(imotorplant_test)
 
+# plant 좌표변환 (UVW↔dq, double) 테스트
+#   drive_core 링크 = 코어 FOC_*(float)와 컨벤션 일치 비교용. 참고: docs/Design/plant-transform.md
+add_executable(plant_transform_test Tests/test_plant_transform.cpp plant/plant_transform.cpp)
+target_link_libraries(plant_transform_test motor_plant drive_core gtest_main)
+target_include_directories(plant_transform_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plant)
+gtest_discover_tests(plant_transform_test)
+
+# PMSM dq 전기 동역학 코어 (전류 적분 + 토크, double) 테스트
+#   참고: docs/Design/pmsm-dq-core.md
+add_executable(pmsm_dq_test Tests/test_pmsm_dq.cpp plant/pmsm_dq.cpp plant/plant_transform.cpp)
+target_link_libraries(pmsm_dq_test motor_plant gtest_main)
+target_include_directories(pmsm_dq_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plant)
+gtest_discover_tests(pmsm_dq_test)
+
+# 회전 기계 동역학 코어 (ω·θ 적분 + 전기각, double) 테스트
+#   참고: docs/Design/mechanical-dynamics.md
+add_executable(mechanical_test Tests/test_mechanical.cpp plant/mechanical.cpp)
+target_link_libraries(mechanical_test motor_plant gtest_main)
+target_include_directories(mechanical_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plant)
+gtest_discover_tests(mechanical_test)
+
+# PMSM plant 조립체 (IMotorPlant 구현 — 변환+전기+기계) 테스트
+#   참고: docs/Design/spmsm-model.md
+add_executable(pmsm_plant_test Tests/test_pmsm_plant.cpp
+    plant/pmsm_plant.cpp plant/pmsm_dq.cpp plant/mechanical.cpp plant/plant_transform.cpp)
+target_link_libraries(pmsm_plant_test motor_plant gtest_main)
+target_include_directories(pmsm_plant_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plant)
+gtest_discover_tests(pmsm_plant_test)
+
+# IPMSM 모델 (Ld≠Lq 파라미터 프리셋 + 다형성·릴럭턴스 토크) 테스트
+#   참고: docs/Design/ipmsm-model.md (새 물리 코드 없음 — motor_presets.hpp + 테스트)
+add_executable(ipmsm_model_test Tests/test_ipmsm_model.cpp
+    plant/pmsm_plant.cpp plant/pmsm_dq.cpp plant/mechanical.cpp plant/plant_transform.cpp)
+target_link_libraries(ipmsm_model_test motor_plant gtest_main)
+target_include_directories(ipmsm_model_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plant)
+gtest_discover_tests(ipmsm_model_test)
+
+# AFPM 모델 (축방향 자속 파라미터 프리셋 + 다형성) 테스트
+#   참고: docs/Design/afpm-model.md (새 물리 코드 없음 — afpmPreset + 테스트)
+add_executable(afpm_model_test Tests/test_afpm_model.cpp
+    plant/pmsm_plant.cpp plant/pmsm_dq.cpp plant/mechanical.cpp plant/plant_transform.cpp)
+target_link_libraries(afpm_model_test motor_plant gtest_main)
+target_include_directories(afpm_model_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plant)
+gtest_discover_tests(afpm_model_test)
+
 # 구체 모터 모델 (C++) — 소스가 생기면 활성화. feat-spmsm-model 등에서 등록.
 #   (프로젝트 컨벤션: 글롭 미사용, 명시적 소스 목록)
 set(PLANT_MODEL_SOURCES "")
@@ -125,6 +170,20 @@ if(PLANT_MODEL_SOURCES)
 else()
     message(STATUS "motor_plant_models: 구현 모델 없음 — 인터페이스만 제공(feat-spmsm-model 에서 추가)")
 endif()
+
+# ──────────────────────────────────────────────────────────────
+# sim : 시뮬레이션 하네스 (C++, 시뮬 전용). 고정 dt 틱 루프 + CSV.
+#   motor_plant 인터페이스에만 의존(ROS 무의존). placeholder DummyPlant.
+#   참고: docs/Design/sim-loop-skeleton.md
+# ──────────────────────────────────────────────────────────────
+add_executable(sim_runner sim/sim_runner.cpp sim/sim_loop.cpp)
+target_link_libraries(sim_runner motor_plant)
+target_include_directories(sim_runner PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sim)
+
+add_executable(sim_loop_test Tests/test_sim_loop.cpp sim/sim_loop.cpp)
+target_link_libraries(sim_loop_test motor_plant gtest_main)
+target_include_directories(sim_loop_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sim)
+gtest_discover_tests(sim_loop_test)
 
 # ──────────────────────────────────────────────────────────────
 # ros_node : ROS2 C++ 래퍼. ROS2(ament) 발견 + 소스 존재 시에만 빌드.

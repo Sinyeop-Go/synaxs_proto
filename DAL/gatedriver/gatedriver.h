@@ -41,6 +41,19 @@ typedef enum {
 } GateDriverResult_t;
 
 /**
+ * @brief 3상 PWM 듀티 명령 (정규화 0.0 ~ 1.0)
+ *
+ * 드라이브 코어의 SVPWM 출력을 출력단(GateDriver)으로 전달하기 위한 DAL 자체 타입.
+ * Control 계층의 SVPWM_t 를 직접 참조하지 않아 DAL→Control 의존 역전을 방지한다.
+ * (드라이브 루프 오케스트레이터가 SVPWM_t → PwmDuty_t 매핑을 수행한다.)
+ */
+typedef struct {
+    float dutyU;                 // U상 듀티 [0.0 ~ 1.0]
+    float dutyV;                 // V상 듀티 [0.0 ~ 1.0]
+    float dutyW;                 // W상 듀티 [0.0 ~ 1.0]
+} PwmDuty_t;
+
+/**
  * @brief GateDriver Hardware Interface Structure
  */
 typedef struct GateDriverInterface {
@@ -62,6 +75,9 @@ typedef struct GateDriverInterface {
     GateDriverResult_t (*writeGateEnable)(struct GateDriverInterface* pInterface, bool enableState);
     // 3. 물리적 Fault 리셋 핀 제어 (RST 핀 펄스 출력 등)
     GateDriverResult_t (*writeFaultReset)(struct GateDriverInterface* pInterface);
+    // 4. 3상 PWM 듀티 출력 (시뮬=ROS publish, 실제=벤더 PWM HAL 타이머 CCR)
+    //    PWM 펄스 생성/데드타임은 벤더 타이머가 담당하며, 본 seam 은 듀티 값 전달만 책임진다.
+    GateDriverResult_t (*writeDuty)(struct GateDriverInterface* pInterface, PwmDuty_t duty);
 } GateDriverInterface_t;
 
 /*------------------------------------------------------------------------------
@@ -126,6 +142,19 @@ GateDriverResult_t GateDriver_Disable(GateDriverInterface_t* pInterface);
  * @return GateDriverResult_t 동작 결과 (물리 Fault가 해결되지 않은 경우 해제 실패)
  */
 GateDriverResult_t GateDriver_ClearFault(GateDriverInterface_t* pInterface);
+
+/**
+ * @brief 3상 PWM 듀티 명령을 출력단으로 전달 (인버터 출력단 단일 추상화)
+ *
+ * Fault 래치 상태에서는 명령 듀티를 무시하고 0 듀티를 강제 출력한 뒤 FAULT 를 반환한다
+ * (하드 안전: 래치된 고장 중 모터 구동 절대 금지). 물리적 Enable 인터록은 별개 경로
+ * (GateDriver_Enable/Disable) 및 바인딩 구현/하드웨어가 담당한다.
+ *
+ * @param pInterface GateDriver 인스턴스 포인터
+ * @param duty 3상 정규화 듀티 명령 (0.0 ~ 1.0)
+ * @return GateDriverResult_t 동작 결과 (Fault 시 0 듀티 강제 후 FAULT 반환)
+ */
+GateDriverResult_t GateDriver_SetDuty(GateDriverInterface_t* pInterface, PwmDuty_t duty);
 
 /**
  * @brief 현재 GateDriver의 에러/상태 반환

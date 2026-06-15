@@ -21,6 +21,19 @@ typedef enum {
 } GateDriverResult_t;
 ```
 
+### 2.1.1 PwmDuty 3상 듀티 타입
+드라이브 코어의 SVPWM 출력을 출력단으로 전달하기 위한 DAL 자체 값 타입. Control 계층의 `SVPWM_t`를 참조하지 않아 DAL→Control 의존 역전을 방지한다.
+```c
+/**
+ * @brief 3상 PWM 듀티 명령 (정규화 0.0 ~ 1.0)
+ */
+typedef struct {
+    float dutyU;                 // U상 듀티 [0.0 ~ 1.0]
+    float dutyV;                 // V상 듀티 [0.0 ~ 1.0]
+    float dutyW;                 // W상 듀티 [0.0 ~ 1.0]
+} PwmDuty_t;
+```
+
 ### 2.2 GateDriver Interface Structure
 설정 변수, 현재 제어 및 에러 상태, 그리고 하드웨어 함수 포인터들을 집약한 `GateDriverInterface_t` 구조체 설계이다.
 ```c
@@ -46,6 +59,8 @@ typedef struct GateDriverInterface {
     GateDriverResult_t (*writeGateEnable)(struct GateDriverInterface* pInterface, bool enableState);
     // 3. 물리적 Fault 리셋 핀 제어 (RST 핀 펄스 출력 등)
     GateDriverResult_t (*writeFaultReset)(struct GateDriverInterface* pInterface);
+    // 4. 3상 PWM 듀티 출력 (시뮬=ROS publish, 실제=벤더 PWM HAL 타이머 CCR)
+    GateDriverResult_t (*writeDuty)(struct GateDriverInterface* pInterface, PwmDuty_t duty);
 } GateDriverInterface_t;
 ```
 
@@ -91,6 +106,18 @@ GateDriverResult_t GateDriver_Disable(GateDriverInterface_t* pInterface);
  * @return GateDriverResult_t 동작 결과 (물리 Fault가 해결되지 않은 경우 해제 실패)
  */
 GateDriverResult_t GateDriver_ClearFault(GateDriverInterface_t* pInterface);
+
+/**
+ * @brief 3상 PWM 듀티 명령을 출력단으로 전달 (인버터 출력단 단일 추상화)
+ *
+ * Fault 래치 상태에서는 명령 듀티를 무시하고 0 듀티를 강제 출력 후 FAULT 반환(하드 안전).
+ * 물리 Enable 인터록은 별개 경로(Enable/Disable) 및 바인딩/하드웨어가 담당.
+ *
+ * @param pInterface GateDriver 인스턴스 포인터
+ * @param duty 3상 정규화 듀티 명령 (0.0 ~ 1.0)
+ * @return GateDriverResult_t 동작 결과 (Fault 시 0 듀티 강제 후 FAULT)
+ */
+GateDriverResult_t GateDriver_SetDuty(GateDriverInterface_t* pInterface, PwmDuty_t duty);
 
 /**
  * @brief 현재 GateDriver의 에러/상태 반환
@@ -184,3 +211,6 @@ Mock GateDriver 모듈(`mocks/mock_gatedriver.c`)을 작성하고 다음 테스�
 * **DoubleSafetyShutdown**: `GateDriver_Update()` 중 물리 Fault가 감지되는 즉시 핀 출력이 Disable로 강제 전이되고 래치되는지 검증.
 * **FaultLatchAndClear**: 물리 Fault가 해제되어도 Clear API를 호출하기 전까지는 에러 상태가 계속 유지되며, 물리 Fault가 실제 비활성화되었을 때만 Clear 처리가 통과하고 HW Reset 핀 제어가 작동하는지 검증.
 * **NullParameterHandling**: 입력 인자가 NULL이거나 함수 포인터가 없을 때 즉시 `GATEDRIVER_RESULT_INVALID_PARAM`을 리턴하며 시스템을 안전하게 차단하는지 입증.
+* **SetDutyForwardsWhenNotFault**: 정상 상태에서 `GateDriver_SetDuty`가 명령 듀티를 바인딩 구현(`writeDuty`)으로 그대로 전달하는지 `Mock_GateDriver_GetLastDuty`로 검증.
+* **SetDutyForcesZeroOnFault**: Fault 래치 상태에서 비-0 듀티 명령을 내려도 0 듀티가 강제 출력되고 `GATEDRIVER_RESULT_FAULT`가 반환되는지 검증(하드 안전).
+* **SetDutyNullHandling**: 인스턴스 NULL 또는 `writeDuty` 함수 포인터 부재 시 `GATEDRIVER_RESULT_INVALID_PARAM` 반환 검증.
