@@ -26,6 +26,7 @@ protected:
         gdIntf.readFault = nullptr;
         gdIntf.writeGateEnable = nullptr;
         gdIntf.writeFaultReset = nullptr;
+        gdIntf.writeDuty = nullptr;
 
         // Mock 드라이버 초기화 및 매핑 등록
         DRIVER_REGISTER(gatedriver, gatedriver_mock);
@@ -116,7 +117,52 @@ TEST_F(GateDriverTest, FaultLatchAndClear) {
     EXPECT_EQ(gdIntf.isGateEnabled, false);
 }
 
-// 5. 널 포인터 및 함수 포인터 부재 예외 처리 테스트
+// 5. PWM 듀티 출력 seam: 정상 상태에서 듀티가 바인딩 구현으로 전달되는지 검증
+TEST_F(GateDriverTest, SetDutyForwardsWhenNotFault) {
+    EXPECT_EQ(GateDriver_Enable(&gdIntf), GATEDRIVER_RESULT_OK);
+
+    PwmDuty_t cmdDuty = {0.3f, 0.4f, 0.5f};
+    GateDriverResult_t result = GateDriver_SetDuty(&gdIntf, cmdDuty);
+    EXPECT_EQ(result, GATEDRIVER_RESULT_OK);
+
+    PwmDuty_t lastDuty = Mock_GateDriver_GetLastDuty();
+    EXPECT_FLOAT_EQ(lastDuty.dutyU, 0.3f);
+    EXPECT_FLOAT_EQ(lastDuty.dutyV, 0.4f);
+    EXPECT_FLOAT_EQ(lastDuty.dutyW, 0.5f);
+}
+
+// 6. PWM 듀티 출력 seam: Fault 래치 상태에서는 0 듀티 강제 + FAULT 반환 (하드 안전)
+TEST_F(GateDriverTest, SetDutyForcesZeroOnFault) {
+    EXPECT_EQ(GateDriver_Enable(&gdIntf), GATEDRIVER_RESULT_OK);
+
+    // 물리 Fault 발생 → Update 로 래치
+    Mock_GateDriver_SetPhysicalFault(true);
+    EXPECT_EQ(GateDriver_Update(&gdIntf), GATEDRIVER_RESULT_FAULT);
+
+    // Fault 상태에서 비-0 듀티 명령을 내려도 0 듀티로 강제되어야 함
+    PwmDuty_t cmdDuty = {0.3f, 0.4f, 0.5f};
+    GateDriverResult_t result = GateDriver_SetDuty(&gdIntf, cmdDuty);
+    EXPECT_EQ(result, GATEDRIVER_RESULT_FAULT);
+
+    PwmDuty_t lastDuty = Mock_GateDriver_GetLastDuty();
+    EXPECT_FLOAT_EQ(lastDuty.dutyU, 0.0f);
+    EXPECT_FLOAT_EQ(lastDuty.dutyV, 0.0f);
+    EXPECT_FLOAT_EQ(lastDuty.dutyW, 0.0f);
+}
+
+// 7. PWM 듀티 출력 seam: NULL 인스턴스/함수 포인터 부재 방어
+TEST_F(GateDriverTest, SetDutyNullHandling) {
+    PwmDuty_t cmdDuty = {0.1f, 0.1f, 0.1f};
+
+    // 1) 인스턴스가 nullptr 일 때
+    EXPECT_EQ(GateDriver_SetDuty(nullptr, cmdDuty), GATEDRIVER_RESULT_INVALID_PARAM);
+
+    // 2) writeDuty 함수 포인터가 nullptr 일 때
+    gdIntf.writeDuty = nullptr;
+    EXPECT_EQ(GateDriver_SetDuty(&gdIntf, cmdDuty), GATEDRIVER_RESULT_INVALID_PARAM);
+}
+
+// 8. 널 포인터 및 함수 포인터 부재 예외 처리 테스트
 TEST_F(GateDriverTest, NullParameterHandling) {
     // 1) 인스턴스가 nullptr일 때
     GateDriverResult_t result = GateDriver_Update(nullptr);

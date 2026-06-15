@@ -16,6 +16,8 @@
   - `GateDriver_Disable`: Gate Driver 출력을 즉시 차단(Disable)하여 인버터 스위칭을 안전하게 중지한다.
   - `GateDriver_ClearFault`: Latch된 Fault 상태를 해제하고, 하드웨어 리셋 핀에 Clear 펄스 신호를 보낸다.
   - `GateDriver_GetState`: 현재 GateDriver의 에러 및 동작 상태를 반환한다.
+  - `writeDuty`: 3상 PWM 듀티(`PwmDuty_t`, 0.0~1.0)를 출력단으로 전달한다(시뮬=ROS publish, 실제=벤더 PWM HAL).
+  - `GateDriver_SetDuty`: 드라이브 코어의 SVPWM 출력을 출력단으로 인가하는 공통 API. Fault 래치 시 0 듀티 강제.
 
 ### 2.2 이중 안전 보호 메커니즘 (Double-Safety Mechanism)
 - **하드웨어 셧다운 연동**: MCU의 Advanced Timer(Break Input) 등에 의해 하드웨어적으로 즉시 PWM이 차단되는 것과 별개로, DAL 상태 모니터링을 통해 즉시 인지해야 한다.
@@ -55,6 +57,14 @@
   - 대안 1. 소프트웨어 폴링 단독 차단 방식 (주기 검사로만 차단하여 반응성 낮음).
   - 대안 2. 하드웨어 단독 차단 방식 (소프트웨어가 상태를 즉시 감지하여 상위 레벨에 알리기 어려움).
 - **선택 이유**: MCU Timer Break Input 등을 통한 하드웨어 즉각 차단으로 소자 소손을 극적으로 막고, 소프트웨어 `GateDriver_Update()` 루프에서도 중복으로 Gate Disable 처리를 수행함으로써 초고신뢰성 모터 제어를 달성하기 위함.
+
+### 4.4 PWM 듀티 출력 seam을 게이트드라이버에 통합 (ROS2 시뮬 트랙)
+- **결정 사항**: 드라이브 코어의 SVPWM 출력(듀티)을 전달하는 격리 경계를 **별도 `DrivePort`/`PwmInterface_t` 모듈로 만들지 않고**, 기존 `GateDriverInterface_t`에 `writeDuty` 함수 포인터 + `GateDriver_SetDuty` API로 추가한다.
+- **4.1과의 정합**: 4.1은 "PWM 펄스 스위칭/데드타임 생성"을 게이트드라이버 범위에서 제외하고 MCU 타이머에 위임한다는 결정이며, 본 결정은 그것을 유지한다. 추가되는 것은 **PWM 생성 로직이 아니라 "듀티 값 전달 seam"** 뿐이다 — 펄스 생성/데드타임은 여전히 벤더 타이머(실제) / 플랜트(시뮬)가 담당.
+- **대안 항목**: (1) 별도 `DrivePort` C 격리 계층, (2) 별도 `PwmInterface_t` 모듈.
+- **선택 이유**: 각 DAL이 이미 함수 포인터로 하드웨어를 격리하므로 그 위에 또 다른 격리 계층은 중복(YAGNI). 입력단(current/encoder/vdc)이 DAL seam을 쓰는 것과 **대칭**으로 출력단도 게이트드라이버라는 단일 "인버터 출력단" 추상화에 듀티 출력을 둔다. 추상화 경계는 물리 부품(타이머≠게이트드라이버 칩)이 아니라 **역할(출력단)** 단위로 긋는다 — 함수 포인터가 내부적으로 서로 다른 페리페럴(`writeDuty`→타이머 CCR, `writeGateEnable`→GPIO)에 바인딩되면 충분하다.
+- **안전 정책**: `GateDriver_SetDuty`는 Fault 래치(`state == FAULT`) 상태에서 명령 듀티를 무시하고 0 듀티를 강제 출력 후 `GATEDRIVER_RESULT_FAULT`를 반환한다. 물리 Enable 인터록은 별개 경로(`GateDriver_Enable/Disable`) 및 바인딩/하드웨어가 담당.
+- **단위 격리**: `PwmDuty_t`는 DAL 자체 타입으로 정의해 Control 계층의 `SVPWM_t`를 참조하지 않는다(DAL→Control 의존 역전 방지). SVPWM_t→PwmDuty_t 매핑은 드라이브 루프 오케스트레이터가 수행. 듀티→상전압(× Vdc) 등 **시뮬 전용 변환은 바인딩(mock/bridge) 계층에만 격리**한다.
 
 ### 4.3 오류 래치(Latch) 정책
 - **결정 사항**: Fault 감지 시 물리 상태 정상화 여부와 무관하게 명시적인 **Clear API 호출 전까지 Fault 래치 강제**.

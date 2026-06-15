@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 하드웨어 독립(HAL/DAL) 아키텍처의 PMSM 서보 제어 펌웨어 프로토타입. 실제 MCU 없이 PC에서 FOC 전류제어와 모터 물리 모델을 시뮬레이션하고, Google Test로 단위 검증한다. 드라이브 코어는 나중에 실제 MCU 펌웨어로 이식하는 것을 전제로 한다.
 
 문서는 한국어로 작성한다(README/docs/rules 전체가 한국어).
+설명을 할 때는 고등학생이 이해하기 쉽도록 설명한다.
 
 ## 빌드 & 테스트
 

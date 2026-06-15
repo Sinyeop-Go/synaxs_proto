@@ -182,6 +182,25 @@ GateDriverResult_t GateDriver_ClearFault(GateDriverInterface_t* pInterface) {
     return resetResult;
 }
 
+GateDriverResult_t GateDriver_SetDuty(GateDriverInterface_t* pInterface, PwmDuty_t duty) {
+    if (pInterface == NULL) {
+        return GATEDRIVER_RESULT_INVALID_PARAM;
+    }
+    if (pInterface->writeDuty == NULL) {
+        return GATEDRIVER_RESULT_INVALID_PARAM;
+    }
+
+    // 하드 안전: Fault 래치 상태에서는 명령 듀티를 무시하고 0 듀티를 강제 출력
+    if (pInterface->state == GATEDRIVER_RESULT_FAULT) {
+        PwmDuty_t zeroDuty = {0.0f, 0.0f, 0.0f};
+        pInterface->writeDuty(pInterface, zeroDuty);
+        return GATEDRIVER_RESULT_FAULT;
+    }
+
+    // 정상 상태: 명령 듀티를 출력단(바인딩 구현)으로 전달
+    return pInterface->writeDuty(pInterface, duty);
+}
+
 GateDriverResult_t GateDriver_GetState(const GateDriverInterface_t* pInterface) {
     if (pInterface == NULL) {
         return GATEDRIVER_RESULT_INVALID_PARAM;

@@ -9,8 +9,8 @@
 ## 1. 진행률 요약
 
 - **전체 진행률**: 기반 드라이브 코어 완료(7개 모듈), ROS2 모터 plant 시뮬레이션 트랙 착수 직전.
-- **빌드 상태**: ✅ 빌드 가능 / `drive_core`(C) + `motor_plant`(C++ INTERFACE) + 8개 테스트 타깃 전원 통과 (`ctest` 51 케이스).
-- **현재 단계**: Phase 0 진행 중 — `feat-build-separation`·`feat-imotorplant-iface` 완료(done), `feat-driveport-iface`(DrivePort C 격리 경계)가 `in_progress`.
+- **빌드 상태**: ✅ 빌드 가능 / `drive_core`(C) + `motor_plant`(C++ INTERFACE) + `sim_runner`(C++ 실행) + 15개 테스트 타깃 전원 통과 (`ctest` 86 케이스).
+- **현재 단계**: **Phase 4 dq 모델 3종(SPMSM/IPMSM/AFPM) 완료** → Phase 5 착수. done: `...-separation`·`imotorplant-iface`·`gatedriver-pwm`·`sim-loop-skeleton`·`plant-transform`·`pmsm-dq-core`·`mechanical-dynamics`·`spmsm-model`·`ipmsm-model`·`afpm-model`. `feat-drive-core-c`(순수 C FOC 풀루프 — 드라이브↔plant 결선, DummyPlant 교체 지점)가 `in_progress`. **BLDC(옵션)는 건너뜀**(유일하게 새 물리 필요 — 추후). **`DrivePort` 폐기**. plant/ 파일 정책: 역할별 분리, 모델은 `motor_presets.hpp` 프리셋만.
 
 ### 완료된 기반 (drive core, status=done)
 - [x] NVM DAL — CRC-16/32 무결성 (`feat-nvm-dal`)
@@ -22,12 +22,12 @@
 - [x] FOC Current Controller — Clarke→Park→dq PI→SVPWM (`feat-current-controller`)
 
 ### ROS2 시뮬레이션 트랙 (status=todo, 상세는 feature_list.json)
-- [~] **Phase 0** 스캐폴딩: [x] 빌드 3분할 / [x] IMotorPlant / [ ] DrivePort / [ ] 시뮬 루프 골격
-- [ ] **Phase 1** 변환 계층: plant 내부 UVW↔dq + round-trip
-- [ ] **Phase 2** 전기 동역학: PMSM dq 코어 + 이산/멀티레이트 타이밍
-- [ ] **Phase 3** 기계 동역학 + 전기-기계 커플링
-- [ ] **Phase 4** 모델 다형성: SPMSM → IPMSM → AFPM (옵션 BLDC)
-- [ ] **Phase 5** 드라이브 결합: 순수 C 코어 + 캐스케이드 + DS402 + 이식성 리트머스
+- [x] **Phase 0** 스캐폴딩: [x] 빌드 3분할 / [x] IMotorPlant / [x] 출력단 PWM seam(게이트드라이버 통합, DrivePort 폐기) / [x] 시뮬 루프 골격(틱 루프+CSV+더미 플랜트+플롯)
+- [x] **Phase 1** 변환 계층: plant 내부 UVW↔dq(double, amplitude-invariant, 코어 일치) + round-trip 검증
+- [~] **Phase 2** 전기 동역학: [x] PMSM dq 코어(전류 적분+토크, 1차응답 검증) / [ ] 이산·멀티레이트 타이밍(M4, `feat-discrete-timing`)
+- [x] **Phase 3** 기계 동역학 + 전기-기계 커플링 (mechanicalStep + 전기각, 1차응답 검증)
+- [x] **Phase 4** 모델 다형성: [x] SPMSM → [x] IPMSM(릴럭턴스) → [x] AFPM (모두 파라미터=다형성) / BLDC는 옵션·건너뜀
+- [~] **Phase 5** 드라이브 결합: 순수 C 코어 + 캐스케이드 + DS402 + 이식성 (`feat-drive-core-c` in_progress) 리트머스
 - [ ] **Phase 6** ROS2 노드: lock-step /clock + drive_node/plant_node + 토픽 + RViz + rosbag/PlotJuggler
 
 > 전체 설계·이론 커리큘럼: `docs/motor_plant_sim_plan.md` 참조.
@@ -35,6 +35,98 @@
 ---
 
 ## 2. 세션 작업 이력 (Handoff Logs)
+
+### 세션: 2026-06-15 (feat-afpm-model 완료 — Phase 4 dq 모델 3종 종료)
+- **`feat-afpm-model` 완료 (새 물리 코드 0)**: `motor_presets.hpp`에 `afpmPreset()`(축방향 자속 — R=0.5, Ld=Lq=0.005, λm=0.15, P=8 등) 추가. `PmsmPlant`·물리 모듈 불변.
+- **검증(증거)**: RED(afpmPreset 미정의 컴파일실패)→GREEN(2/2). AfpmPresetSanity·SamePlantCodeRunsAfpm(같은 코드 AFPM 가속). 전체 `ctest` **86/86**(84→86, 회귀 0). **SPMSM/IPMSM/AFPM 다형성=파라미터 확정**.
+- **결정 사항**: Phase 4 dq 모델 3종 종료. **BLDC(옵션)는 건너뜀** — 유일하게 사다리꼴 역기전력 등 새 물리 필요, 추후. 다음은 Phase 5 메인 경로. feature_list 전이 `feat-afpm-model`→done, `feat-drive-core-c`→in_progress(deps gatedriver-pwm·spmsm-model 둘 다 done).
+- **다음 태스크 (Next Steps)**:
+  1. **[`feat-drive-core-c`]** (현재 in_progress, Phase 5) 핵심: **드라이브 코어(순수 C, Control/foc + current_controller) ↔ PmsmPlant(C++) 를 sim 루프에서 결선**해 FOC 풀루프를 닫는다. 한 틱: plant 상전류·θ → (C 코어)CurrentController_Update → SVPWM duty → (게이트드라이버 writeDuty seam, 듀티→상전압 변환) → plant.step. **sim_runner의 DummyPlant를 PmsmPlant로 교체**(앞서 연기한 작업이 여기서 실현). 경계: C 코어는 float/이식성 유지, C↔C++ 결선은 sim 측 어댑터. ※ 결정 필요: (a)θ_e 피드백으로 park 정렬, (b)전류 mock(CurrentInterface)·게이트드라이버 mock에 plant 값을 주입하는 어댑터 형태, (c)전기 substep vs 단일 dt. Design-First 먼저.
+  2. **[`feat-cascade-loops`]**, **[`feat-ds402-fsm`]**, **[`feat-portability-litmus`]** (Phase 5 나머지).
+
+### 세션: 2026-06-15 (feat-ipmsm-model 완료 — 다형성=파라미터 입증)
+- **`feat-ipmsm-model` 완료 (새 물리 코드 0)**: `plant/motor_presets.hpp`(헤더 전용)에 `spmsmPreset()`(Ld=Lq)·`ipmsmPreset()`(Ld≠Lq, Lq>Ld) 추가. `PmsmPlant`·물리 모듈 **불변** — 파라미터만 교체.
+- **검증(증거)**: RED(motor_presets.hpp 부재 컴파일 실패)→GREEN(3/3). PresetsSanity·SamePlantCodeRunsIpmsm(같은 코드 IPMSM 가속)·ReluctanceTorqueActiveForIpmsm(릴럭턴스 항 (3/2)P(Ld-Lq)id·iq 활성·무돌극과 다름). 전체 `ctest` **84/84**(81→84, 회귀 0).
+- **결정 사항**: 프리셋 위치 = `plant/motor_presets.hpp`(테스트·sim·드라이브 공유, 인자 없는 named). feature_list 전이 `feat-ipmsm-model`→done, `feat-afpm-model`→in_progress.
+- **다음 태스크 (Next Steps)**:
+  1. **[`feat-afpm-model`]** (현재 in_progress) IPMSM과 **동일 패턴**: `motor_presets.hpp`에 `afpmPreset()` 추가(축방향 자속 대표 파라미터 — dq 모델 동일, 파라미터만) + `Tests/test_afpm_model.cpp`(프리셋 sanity + 같은 PmsmPlant 구동). 새 물리 없음. ※ AFPM 대표 파라미터 값만 정하면 됨(극쌍수 많고 인덕턴스 낮은 경향 등).
+  2. **[`feat-discrete-timing`]**(M4) dt 안정성/멀티레이트. 3. **[`feat-bldc-model`]**(옵션, 사다리꼴 역기전력 — 유일하게 새 물리 필요).
+
+### 세션: 2026-06-15 (feat-spmsm-model 완료 — Phase 4 첫 모델, 조립)
+- **`feat-spmsm-model` 완료**: `plant/pmsm_plant.{hpp,cpp}` — `PmsmPlant : IMotorPlant`. M1·M2·M3을 한 틱으로 **배선만**(새 물리식 없음): θ_e=electricalAngleRad(θ_m,P), ω_e=P·ω_m → clarke→park(θ_e)→v_dq → pmsmDqStep→i_dq+T → mechanicalStep→ω,θ → invPark(θ_e)→invClarke→상전류. reset/step/setLoadTorque. **단일 dt·단일 θ_e(시작시점)** 컨벤션(멀티레이트·1-tick 지연은 M4).
+- **검증(증거)**: RED(핵심 4실패)→GREEN(6/6). 테스트가 회전자각 피드백 기반 **field-aligned v_q** 구동(테스트 전용 voltage-mode): 가속→정착, v_q<0 역회전, 부하↑→정상속도↓. 전체 `ctest` **81/81**(75→81, 회귀 0).
+- **결정 사항**:
+  - SPMSM/IPMSM/AFPM은 PmsmPlant 코드 공유, `MotorParams`만 차이(파일 안 만듦).
+  - **sim_runner의 DummyPlant 교체 연기**: PmsmPlant를 루프에서 제대로 구동하려면 회전자각 피드백 구동(FOC)이 필요 → Phase 5(feat-drive-core-c). 현재 sim_runner는 DummyPlant 유지(개루프 데모), PmsmPlant는 테스트로 검증.
+  - feature_list 전이: `feat-spmsm-model`→done, `feat-ipmsm-model`→in_progress.
+- **다음 태스크 (Next Steps)**:
+  1. **[`feat-ipmsm-model`]** (현재 in_progress) **새 물리 파일 없음** — `MotorParams` 프리셋(Ld≠Lq)로 같은 PmsmPlant 구동. 릴럭턴스 토크 검증: 동일 i_d≠0·i_q 상태에서 IPMSM(Ld≠Lq) 토크 ≠ SPMSM(Ld=Lq) 토크, 차이가 (3/2)P(Ld-Lq)i_d·i_q 와 일치. 다형 계약(같은 코드, 파라미터만 교체) 입증. Design-First(요구/설계/테스트 docs는 간략 — 파라미터+테스트 중심). ※ 파라미터 프리셋을 어디 둘지(예: `plant/motor_presets.*` 또는 테스트 헬퍼)만 결정.
+  2. **[`feat-afpm-model`]** 동일 패턴(파라미터 교체). 3. **[`feat-discrete-timing`]**(M4). 4. **[`feat-bldc-model`]**(옵션).
+
+### 세션: 2026-06-15 (feat-mechanical-dynamics 완료 — Phase 3/M3)
+- **파일 정책 확정 (사용자 확인)**: plant/는 **역할별 분리**(transform/pmsm_dq/mechanical/모델조립). feature_list 항목마다 파일을 만들지 않음 — 특히 SPMSM/IPMSM/AFPM은 수식 동일·파라미터만 달라서 파일 없이 `MotorParams` 프리셋으로 처리, `IMotorPlant` 구현체 1개(pmsm_plant)가 공통. 예상 최종: transform/pmsm_dq/mechanical/pmsm_plant(+presets).
+- **`feat-mechanical-dynamics` 완료**: `plant/mechanical.{hpp,cpp}`(double, 순수 함수).
+  - `mechanicalStep(input, params)`: `J·dω/dt=T-B·ω-τ_load`, `dθ/dt=ω` semi-implicit Euler(ω 먼저 갱신 후 θ에 새 ω). `MechanicalState`(θ_m,ω_m)/`MechanicalInput`(prevState/torqueNm/loadTorqueNm/dtSec). J=inertiaKgM2, B=frictionNms.
+  - `electricalAngleRad(θ_m, P)`: θ_e=P·θ_m 를 [0,2π) fmod 래핑(장시간 sin/cos 정밀도 보호).
+  - 방어: J<=0/dt<=0 → prev 반환.
+- **검증(증거)**: RED(스텁 6실패)→GREEN(6/6). 기계 1차응답 τ=J/B·정상상태 (T-τ_load)/B, 각도 적분(θ=ω·t), 전기각 래핑 확인. 전체 `ctest` **75/75**(69→75, 회귀 0).
+- **결정 사항**: feature_list 전이 `feat-mechanical-dynamics`→done, `feat-spmsm-model`→in_progress(Phase 4 — 변환+전기+기계 조립이 다음 자연 단계, DummyPlant 대체). ※ M4 discrete-timing보다 SPMSM 조립을 우선(루프 폐쇄·다형성 검증).
+- **다음 태스크 (Next Steps)**:
+  1. **[`feat-spmsm-model`]** (현재 in_progress, Phase 4) `plant/pmsm_plant.{hpp,cpp}` — `IMotorPlant` 구현. 한 틱: 상전압 Uvw →clarke→park(θ_e)→ v_dq →pmsmDqStep→ i_dq+T →mechanicalStep→ ω_m,θ_m → θ_e=electricalAngleRad → i_dq →invPark→invClarke→ 상전류 Uvw 출력. reset(params)/step(input,dt)/setLoadTorque. SPMSM=Ld=Lq 파라미터 프리셋. 멀티레이트(전기 dt < 기계 dt) 여부는 일단 단일 dt로 시작(세부 타이밍은 feat-discrete-timing/M4). sim_runner의 DummyPlant를 pmsm_plant로 교체. ※ 전기 적분 substep 개수/θ_e 갱신 시점(1-tick 지연) 결정 필요.
+  2. **[`feat-discrete-timing`]** (M4) dt 안정성/멀티레이트.
+
+### 세션: 2026-06-15 (feat-pmsm-dq-core 완료 — Phase 2/M2)
+- **분해 결정**: dq 전기 동역학을 독립 모듈로 분리. PMSM dq 방정식은 SPMSM/IPMSM 공통이고 파라미터(Ld=Lq vs Ld≠Lq)만 다르므로 전기 코어 하나가 모든 모델 처리. 기계 동역학(M3)·IMotorPlant 결선(SPMSM, Phase4)은 별개.
+- **`feat-pmsm-dq-core` 완료**: `plant/pmsm_dq.{hpp,cpp}`(namespace plant, double, 순수 함수).
+  - `pmsmDqStep(input, params)`: dq 전압식 Forward Euler 적분. `di_d/dt=(v_d-R·i_d+ω_e·Lq·i_q)/Ld`, `di_q/dt=(v_q-R·i_q-ω_e·Ld·i_d-ω_e·λm)/Lq`. 인자 4개 초과라 `PmsmDqInput`(prevState/voltageDqVolt/omegaElecRadSec/dtSec)로 묶음.
+  - `pmsmTorqueNm`: T=1.5·P·(λm·iq+(Ld-Lq)·id·iq).
+  - 타입 재사용: `Dq`(plant_transform), `MotorParams`(imotorplant). 방어: Ld/Lq/dt<=0 → 적분 없이 prev 반환.
+- **검증(증거)**: RED(스텁 5실패)→GREEN(5/5). 회전자 클램프(ω_e=0) step → 전기 시정수 τ=Ld/R 1차 응답·정상상태 v_d/R 확인. 단스텝 해석값(back-EMF λm·ω_e 포함)·speed coupling 부호·토크식(돌극/비돌극) 일치. 전체 `ctest` **69/69**(64→69, 회귀 0).
+- **결정 사항**: feature_list 전이 `feat-pmsm-dq-core`→done, `feat-mechanical-dynamics`→in_progress(M3 — M번호상 M4 discrete-timing보다 선행, 루프 폐쇄가 더 시급). ※ 이 순서는 사용자 재조정 가능.
+- **다음 태스크 (Next Steps)**:
+  1. **[`feat-mechanical-dynamics`]** (현재 in_progress, M3) `J·dω/dt=T-B·ω-τ_load`, `dθ/dt=ω`, `θ_e=P·θ_m`. pmsm_dq의 토크를 받아 ω·θ 적분. i_q 주입→가속→정상상태 속도(ω_ss=(1.5Pλm·iq)/B). Design-First. ※ 전기(pmsm_dq)+기계+변환을 어디서 합쳐 한 틱을 구성할지 — feat-spmsm-model(IMotorPlant 구현체)에서 통합할지, 기계 코어도 pmsm_dq처럼 독립 함수로 둘지 결정 필요(후자 권장: `mechanicalStep` 순수 함수).
+  2. **[`feat-discrete-timing`]** (M4) dt 안정성/멀티레이트.
+
+### 세션: 2026-06-15 (feat-plant-transform 완료 — Phase 1/M1)
+- **설계 논의 (사용자 주도)**: Clarke/Park 방향 — 정변환은 전류(모터→드라이브), 역변환은 전압(드라이브→모터). plant는 거울상이라 정변환을 전압에·역변환을 전류에 적용(반전). **InvClark 오판 정정**: 처음 "코어에서 InvClark 미사용(죽은 코드)"라 했으나, 사용자가 `FOC_SVPWM` 내부 호출(`foc.c:110`, min-max 공통모드 주입 방식)을 지적 → 철회. InvClark은 코어(SVPWM 내부)·plant(전류 출력) 모두 필요. (교훈: 사용처 grep 시 같은 파일 내부도 포함할 것.)
+- **InvClark 위치 리팩터 논의**: 사용자가 "InvClark을 SVPWM 밖(current_controller)에서 명시 호출이 깔끔하지 않냐" 제안 → 추상화 경계 트레이드오프 논의 후, αβ가 SVPWM의 자연스러운/이름 일치 경계이고 abc 변환은 min-max 알고리즘 디테일이라 **현행 유지(내부 호출)** 합의. 코어 리팩터는 별도 작업. plant에선 어차피 InvClarke가 명시적으로 드러남.
+- **`feat-plant-transform` 완료 (A안)**: `plant/plant_transform.{hpp,cpp}`(namespace plant, double) — `clarke`/`park`/`invPark`/`invClarke`. 코어 float `FOC_*`를 **호출하지 않고** double로 재구현(정밀도 정책), amplitude-invariant 컨벤션은 코어와 통일. `Uvw`/`AlphaBeta`/`Dq` 값 타입. clarke는 균형 가정 없는 3입력 amplitude-invariant 형(코어 2입력 단축형과 균형 입력서 동일).
+- **검증(증거)**: RED(스텁 5실패)→GREEN(5/5). 핵심: **ConventionMatchesDriveCore** 테스트가 plant(double)≈코어 `FOC_*`(float) float오차내 일치를 직접 입증(drive_core 링크해 비교). round-trip 3종 + 균형 정현파→dq 상수(d=피크진폭, q=0). 전체 `ctest` **64/64**(59→64, 회귀 0).
+- **결정 사항**:
+  - A안(plant용 double 재구현) 확정 — B(코어 float 호출)는 다운캐스트로 정밀도 정책 위반.
+  - 코어 `Control/foc` 무변경(컨벤션 일치 테스트에서 참조만). InvClark 리팩터 보류(별도 작업).
+  - feature_list 전이: `feat-plant-transform` → done, `feat-pmsm-dq-core` → in_progress.
+- **다음 태스크 (Next Steps)**:
+  1. **[`feat-pmsm-dq-core`]** (현재 in_progress, Phase 2/M2) dq 전류 적분(Forward Euler): `v_d = R·i_d + Ld·di_d/dt - ω_e·Lq·i_q`, `v_q = R·i_q + Lq·di_q/dt + ω_e·(Ld·i_d + λm)`, 토크 `T=(3/2)P[λm·i_q+(Ld-Lq)i_d·i_q]`. plant_transform 사용(상전압→dq, dq전류→상전류). 회전자 클램프 step 전압 → 전기 시정수 L/R 1차 응답 검증. Design-First 먼저. ※ DummyPlant를 실제 모델로 대체하는 시작점(단, 구체 모델 등록은 feat-spmsm-model에서 — dq 코어를 어디에 둘지/SPMSM과 어떻게 나눌지 결정 필요).
+
+### 세션: 2026-06-15 (feat-sim-loop-skeleton 완료 — Phase 0 종료)
+- **설계 논의 (사용자 주도)**: 초기 시각화를 왜 지금 하냐(나중에 RViz로?)는 질문에서, RViz=3D 공간 / matplotlib·PlotJuggler=시간축 파형으로 역할이 다름을 정리. 합의: **검증은 단위 테스트, matplotlib는 디버깅 보조(손전등)**. 캡처(틱 루프, 메모리)와 내보내기(writeCsv, 파일)를 분리한 이유 = 파일 I/O 없이 루프 단위 테스트. 플롯 스크립트는 사용자 요청으로 `scripts/`에 포함.
+- **`feat-sim-loop-skeleton` 완료**: `sim/` 신규 디렉터리(시뮬 전용 C++, ROS·drive_core 무의존, motor_plant 인터페이스만 의존).
+  - `sim/sim_loop.hpp/.cpp`: 고정 dt 틱 루프 `runSimLoop`(reset→매 틱 input주입→step→스냅샷 캡처) + `writeCsv`(헤더+샘플당 1줄, 10컬럼). `SimSample`/`InputProvider`/`SimConfig`.
+  - `sim/dummy_plant.hpp`: placeholder `IMotorPlant`(1차 기계 동역학 J·dω/dt=T-B·ω-τ, T∝vU 개루프 가정, 상전류 0). **feat-spmsm-model 에서 실제 PMSM dq 모델로 교체**.
+  - `sim/sim_runner.cpp`: 더미 플랜트로 2000틱 돌려 CSV 출력하는 실행 entry.
+  - `scripts/plot_sim.py`: CSV→θ·ω·T 파형(matplotlib). matplotlib 미설치/파일 없음 방어.
+- **검증(증거)**: TDD RED(스텁→4실패)→GREEN(5/5). sim_runner 스모크: 2000틱→CSV 2001행, ω 0→19.03 rad/s(시정수 J/B=2s, 정상상태 T/B=200 향한 1차응답 — 물리 타당). plot_sim.py py_compile + load_csv 파싱(10컬럼) 확인. 전체 `ctest` **59/59**(54→59, 회귀 0).
+- **결정 사항**:
+  - 개루프 스켈레톤 + 더미 플랜트로 파이프라인 먼저(시각화·로깅 인프라 조기 확보). 실제 FOC 드라이브 결선은 Phase 5(feat-drive-core-c).
+  - CMake: `sim_runner`(항상 빌드) + `sim_loop_test` 추가(글롭 미사용, 명시 등록).
+  - feature_list 전이: `feat-sim-loop-skeleton` → done, `feat-plant-transform` → in_progress. **Phase 0 종료**.
+- **다음 태스크 (Next Steps)**:
+  1. **[`feat-plant-transform`]** (현재 in_progress, Phase 1/M1) plant 내부 abc→αβ(Clarke)→dq(Park) 및 역변환. amplitude-invariant/power-invariant 컨벤션 하나로 통일(docs/Design/units.md 참조). round-trip + 균형 3상→dq 상수(DC) 검증. Design-First 먼저. ※ Control/foc/foc.c 에 이미 Clarke/Park 구현 존재 — plant(C++ double)용 변환을 재구현할지/공유할지 결정 필요(코어=float, plant=double 정밀도 정책).
+  2. **[`feat-pmsm-dq-core`]** PMSM dq 동역학 코어(M2) → DummyPlant 대체 시작.
+
+### 세션: 2026-06-15 (DrivePort 폐기 + feat-gatedriver-pwm 완료)
+- **설계 재논의 (사용자 주도)**: `DrivePort` C 격리 계층이 기존 DAL 함수포인터 패턴과 **중복**임을 사용자가 지적 → 합의로 **DrivePort 폐기**. 각 DAL이 이미 하드웨어를 함수포인터로 격리하므로 그 위 또 다른 격리 계층은 YAGNI 위반. 별도 `PwmInterface_t` 모듈도 불필요 — 사용자 기존 작동 코드(`GateDriverMock`에 enable+setPwm 공존, `setPwm→SimulationBridge.updateSim`)가 "게이트드라이버=출력단 단일 추상화"를 이미 검증.
+- **`feat-gatedriver-pwm` 완료**: 기존 `GateDriverInterface_t`에 `writeDuty` 함수포인터 + `GateDriver_SetDuty` API + `PwmDuty_t`(DAL 자체 타입, Control 비의존) 추가. 입력단(current/encoder/vdc) DAL seam과 **대칭**으로 출력단을 게이트드라이버에 둠. PWM 펄스/데드타임 생성은 여전히 타이머 위임(생성 로직이 아니라 듀티 값 전달 seam만 추가). Fault 래치 시 0 듀티 강제(하드 안전). mock `writeDuty`가 듀티 캡처(시뮬에선 SimulationBridge로 전달 예정).
+- **검증(증거)**: RED 선행(컴파일 실패) 확인 → GREEN. `gatedriver_test` 8/8 통과(신규 SetDutyForwardsWhenNotFault/SetDutyForcesZeroOnFault/SetDutyNullHandling 3케이스). 전체 `ctest` 54/54 통과(51→54, 회귀 0).
+- **산출물**: `gatedriver.h/.c`, `mock_gatedriver.h/.c`, `Tests/test_gatedriver.cpp` + docs `Requirements/Design/gatedriver.md`(Decision Log 4.4 추가) + `feature_list.json`(feat-driveport-iface → feat-gatedriver-pwm/done 재정의, feat-drive-core-c 의존 갱신).
+- **결정 사항**:
+  - 추상화 경계는 물리 부품(타이머≠게이트드라이버 칩)이 아니라 **역할(출력단)** 단위. 함수포인터가 내부적으로 서로 다른 페리페럴(writeDuty→타이머 CCR, writeGateEnable→GPIO)에 바인딩되면 충분.
+  - 듀티→상전압(× Vdc) 등 **시뮬 전용 변환은 바인딩(mock/bridge) 계층에만 격리**. 코어는 듀티(0~1)만 출력.
+  - feature_list 전이: `feat-gatedriver-pwm` → done, `feat-sim-loop-skeleton` → in_progress.
+- **다음 태스크 (Next Steps)**:
+  1. **[`feat-sim-loop-skeleton`]** (현재 in_progress) 고정 dt 틱 시뮬 루프 골격 + CSV 로깅 + 플롯. IMotorPlant 구현체(SPMSM)가 아직 없으므로, 루프 골격은 더미/단순 plant로 시작하거나 feat-plant-transform/spmsm와 순서 조율 필요. Design-First 먼저.
+  2. **[`feat-plant-transform`]** plant 내부 UVW↔dq 변환(M1).
 
 ### 세션: 2026-06-14 (feat-imotorplant-iface 완료)
 - **수행 내용**:

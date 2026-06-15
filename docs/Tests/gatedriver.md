@@ -18,11 +18,11 @@
 
 ## 3. 단위 테스트 결과 요약 (Test Summary)
 
-- **Total Tests**: 5
-- **Passed**: 5 (100%)
+- **Total Tests**: 8
+- **Passed**: 8 (100%)
 - **Failed**: 0
 
-모든 GateDriver 모듈 관련 단위 테스트가 정상적으로 빌드 및 통과되었습니다.
+모든 GateDriver 모듈 관련 단위 테스트가 정상적으로 빌드 및 통과되었습니다. (ROS2 시뮬 트랙 `feat-gatedriver-pwm`에서 PWM 듀티 출력 seam 3케이스 추가: 5 → 8)
 
 ---
 
@@ -37,6 +37,9 @@ GateDriver 모듈은 전력단 인버터 스위칭을 관리하며, 하드웨어
 | `DoubleSafetyShutdown` | 구동 중 물리적 Fault 핀 감지 시, `GateDriver_Update()`에 의해 즉시 물리 출력을 차단(Disable)하고 `GATEDRIVER_RESULT_FAULT` 상태를 강제하며, 핀이 정상으로 돌아가도 상태가 풀리지 않는 Latch 동작 검증 | **PASS** |
 | `FaultLatchAndClear` | Fault 발생 후 물리 원인이 해결되지 않았을 때의 Latch 해제 시도 차단과, 물리 원인 해결 후 `GateDriver_ClearFault()`를 통해 상태를 정상 복귀하고 물리 RST 핀 펄스 출력이 수행되는지 검증 | **PASS** |
 | `NullParameterHandling` | `NULL` 포인터 유효성 검사 및 필수 핀 제어 함수 포인터 부재 시 즉시 안전 차단을 강제하고 `GATEDRIVER_RESULT_INVALID_PARAM`을 리턴하는 방어 코드의 안전성 검증 | **PASS** |
+| `SetDutyForwardsWhenNotFault` | 정상 상태에서 `GateDriver_SetDuty()`가 명령 듀티(`PwmDuty_t`)를 바인딩 구현(`writeDuty`)으로 그대로 전달하는지 `Mock_GateDriver_GetLastDuty()`로 검증 | **PASS** |
+| `SetDutyForcesZeroOnFault` | Fault 래치 상태에서 비-0 듀티 명령을 내려도 0 듀티가 강제 출력되고 `GATEDRIVER_RESULT_FAULT`가 반환되는 하드 안전 동작 검증 | **PASS** |
+| `SetDutyNullHandling` | 인스턴스 `NULL` 또는 `writeDuty` 함수 포인터 부재 시 `GATEDRIVER_RESULT_INVALID_PARAM`을 리턴하는 방어 코드 검증 | **PASS** |
 
 ---
 

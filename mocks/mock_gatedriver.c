@@ -38,6 +38,7 @@ static bool mockPhysFault = false;
 static GateDriverResult_t mockHwError = GATEDRIVER_RESULT_OK;
 static uint32_t mockResetCount = 0;
 static bool mockPhysEnable = false;
+static PwmDuty_t mockLastDuty = {0.0f, 0.0f, 0.0f};
 
 /*------------------------------------------------------------------------------
 ------
@@ -103,11 +104,27 @@ static GateDriverResult_t Mock_GateDriver_WriteFaultReset(GateDriverInterface_t*
     return GATEDRIVER_RESULT_OK;
 }
 
+static GateDriverResult_t Mock_GateDriver_WriteDuty(GateDriverInterface_t* pInterface, PwmDuty_t duty) {
+    if (pInterface == NULL) {
+        return GATEDRIVER_RESULT_INVALID_PARAM;
+    }
+    if (mockHwError != GATEDRIVER_RESULT_OK) {
+        return mockHwError;
+    }
+    // 시뮬레이션에서는 이 캡처값을 모터 플랜트(SimulationBridge)로 전달한다.
+    // (듀티 → 상전압(× Vdc) 변환 등 시뮬 전용 매핑은 이 바인딩 계층에 격리)
+    mockLastDuty = duty;
+    return GATEDRIVER_RESULT_OK;
+}
+
 void register_gatedriver_mock(GateDriverInterface_t* pInterface) {
     if (pInterface == NULL) return;
     pInterface->readFault = Mock_GateDriver_ReadFault;
     pInterface->writeGateEnable = Mock_GateDriver_WriteGateEnable;
     pInterface->writeFaultReset = Mock_GateDriver_WriteFaultReset;
+    pInterface->writeDuty = Mock_GateDriver_WriteDuty;
+    // 테스트 간 격리: 캡처 듀티 초기화
+    mockLastDuty = (PwmDuty_t){0.0f, 0.0f, 0.0f};
 }
 
 void unregister_gatedriver_mock(GateDriverInterface_t* pInterface) {
@@ -115,6 +132,7 @@ void unregister_gatedriver_mock(GateDriverInterface_t* pInterface) {
     pInterface->readFault = NULL;
     pInterface->writeGateEnable = NULL;
     pInterface->writeFaultReset = NULL;
+    pInterface->writeDuty = NULL;
 }
 
 void Mock_GateDriver_SetPhysicalFault(bool isPhysFaultActive) {
@@ -127,6 +145,10 @@ void Mock_GateDriver_SetHwError(GateDriverResult_t errorState) {
 
 uint32_t Mock_GateDriver_GetResetCount(void) {
     return mockResetCount;
+}
+
+PwmDuty_t Mock_GateDriver_GetLastDuty(void) {
+    return mockLastDuty;
 }
 
 bool Mock_GateDriver_GetPhysicalEnableState(void) {
