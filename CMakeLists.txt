@@ -41,6 +41,10 @@ add_library(drive_core STATIC
     DAL/encoder/encoder.c
     DAL/gatedriver/gatedriver.c
     DAL/current/current.c
+    APP/drive_core.c
+    APP/drive_scheduler.c
+    APP/drive_app.c
+    APP/drive_ds402.c
     utils/crc/crc.c
 )
 
@@ -59,6 +63,7 @@ target_include_directories(drive_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/DAL/encoder
     ${CMAKE_CURRENT_SOURCE_DIR}/DAL/gatedriver
     ${CMAKE_CURRENT_SOURCE_DIR}/DAL/current
+    ${CMAKE_CURRENT_SOURCE_DIR}/APP
 )
 
 # 테이블 기반 CRC 전역 적용 (코어 공통)
@@ -176,14 +181,94 @@ endif()
 #   motor_plant 인터페이스에만 의존(ROS 무의존). placeholder DummyPlant.
 #   참고: docs/Design/sim-loop-skeleton.md
 # ──────────────────────────────────────────────────────────────
-add_executable(sim_runner sim/sim_runner.cpp sim/sim_loop.cpp)
-target_link_libraries(sim_runner motor_plant)
-target_include_directories(sim_runner PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sim)
+add_executable(sim_runner
+    sim/sim_runner.cpp
+    sim/sim_loop.cpp
+    sim/sim_bridge.cpp
+    mocks/mock_current.c
+    mocks/mock_encoder.c
+    mocks/mock_vdc.c
+    mocks/mock_temp.c
+    mocks/mock_gatedriver.c
+    plant/pmsm_plant.cpp
+    plant/pmsm_dq.cpp
+    plant/mechanical.cpp
+    plant/plant_transform.cpp
+)
+target_link_libraries(sim_runner motor_plant drive_core)
+target_include_directories(sim_runner PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/sim
+    ${CMAKE_CURRENT_SOURCE_DIR}/plant
+)
 
 add_executable(sim_loop_test Tests/test_sim_loop.cpp sim/sim_loop.cpp)
 target_link_libraries(sim_loop_test motor_plant gtest_main)
 target_include_directories(sim_loop_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sim)
 gtest_discover_tests(sim_loop_test)
+
+# SimBridge — 드라이브 C 코어(drive_core) ↔ 모든 DAL mock ↔ PmsmPlant 충실 결선.
+#   입력단(전류×3·엔코더·VDC·온도) + 출력단(게이트드라이버) 전 DAL 경유.
+#   참고: docs/Design/drive-core-faithful-dal.md
+add_executable(sim_bridge_test
+    Tests/test_sim_bridge.cpp
+    sim/sim_bridge.cpp
+    sim/sim_loop.cpp
+    mocks/mock_current.c
+    mocks/mock_encoder.c
+    mocks/mock_vdc.c
+    mocks/mock_temp.c
+    mocks/mock_gatedriver.c
+    plant/pmsm_plant.cpp
+    plant/pmsm_dq.cpp
+    plant/mechanical.cpp
+    plant/plant_transform.cpp
+)
+target_link_libraries(sim_bridge_test motor_plant drive_core gtest_main)
+target_include_directories(sim_bridge_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/sim
+    ${CMAKE_CURRENT_SOURCE_DIR}/plant
+)
+gtest_discover_tests(sim_bridge_test)
+
+# DriveScheduler — 멀티레이트 케이던스(62.5μs + ÷2/÷4) + dt 안정 경계.
+#   참고: docs/Design/discrete-timing.md
+add_executable(drive_scheduler_test
+    Tests/test_drive_scheduler.cpp
+    plant/pmsm_dq.cpp
+    plant/plant_transform.cpp
+)
+target_link_libraries(drive_scheduler_test motor_plant drive_core gtest_main)
+target_include_directories(drive_scheduler_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plant)
+gtest_discover_tests(drive_scheduler_test)
+
+# DS402 — CiA 402 전원/구동 상태머신 + Modes of Operation 매핑. 참고: docs/Design/ds402-fsm.md
+add_executable(ds402_test
+    Tests/test_ds402.cpp
+)
+target_link_libraries(ds402_test drive_core gtest_main)
+gtest_discover_tests(ds402_test)
+
+# Cascade — 속도(8kHz)·위치(4kHz) PI 캐스케이드. 참고: docs/Design/cascade-loops.md
+add_executable(cascade_test
+    Tests/test_cascade.cpp
+    sim/sim_bridge.cpp
+    sim/sim_loop.cpp
+    mocks/mock_current.c
+    mocks/mock_encoder.c
+    mocks/mock_vdc.c
+    mocks/mock_temp.c
+    mocks/mock_gatedriver.c
+    plant/pmsm_plant.cpp
+    plant/pmsm_dq.cpp
+    plant/mechanical.cpp
+    plant/plant_transform.cpp
+)
+target_link_libraries(cascade_test motor_plant drive_core gtest_main)
+target_include_directories(cascade_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/sim
+    ${CMAKE_CURRENT_SOURCE_DIR}/plant
+)
+gtest_discover_tests(cascade_test)
 
 # ──────────────────────────────────────────────────────────────
 # ros_node : ROS2 C++ 래퍼. ROS2(ament) 발견 + 소스 존재 시에만 빌드.

@@ -38,9 +38,12 @@ struct SimSample {
 };
 
 /**
- * @brief 입력 제공자: 스텝 인덱스/가상시간 → 인가 상전압(개루프 입력 처방).
+ * @brief 입력 제공자: (스텝 인덱스, 가상시간, 직전 plant 출력) → 인가 상전압.
+ * @note  prevOutput 으로 폐루프(피드백 제어)를 표현한다. 개루프 제공자는 무시하면 된다.
+ *        첫 틱의 prevOutput 은 zero-init(정지 상태).
  */
-using InputProvider = std::function<plant::PlantInput(unsigned stepIndex, double tSec)>;
+using InputProvider = std::function<plant::PlantInput(unsigned stepIndex, double tSec,
+                                                      const plant::PlantOutput& prevOutput)>;
 
 /**
  * @brief 고정 dt 틱 루프 설정.

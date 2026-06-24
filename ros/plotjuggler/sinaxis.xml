@@ -1,0 +1,48 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- PlotJuggler 레이아웃: sinaxis 드라이브 시뮬 신호.
+     상단=UVW 3상 전류, 하단=위치(엔코더)·속도·토크.
+     ROS2 Topic Subscriber 스트리머를 자동 재개(previouslyLoaded_Streamer).
+     로드: ros2 run plotjuggler plotjuggler -n -l <이 파일> -->
+<root>
+    <tabbed_widget parent="main_window" name="Main Window">
+        <Tab tab_name="sinaxis" containers="1">
+            <Container>
+                <DockSplitter orientation="-" count="2" sizes="0.5;0.5">
+                    <DockArea name="UVW 상전류 [A]">
+                        <plot mode="TimeSeries" style="Lines" flip_x="false" flip_y="false">
+                            <range bottom="-1.0" top="1.0" left="0.0" right="10.0"/>
+                            <limitY/>
+                            <curve name="/sinaxis/current_u/data" color="#f44336"/>
+                            <curve name="/sinaxis/current_v/data" color="#4caf50"/>
+                            <curve name="/sinaxis/current_w/data" color="#2196f3"/>
+                        </plot>
+                    </DockArea>
+                    <DockArea name="위치·속도·토크">
+                        <plot mode="TimeSeries" style="Lines" flip_x="false" flip_y="false">
+                            <range bottom="-1.0" top="1.0" left="0.0" right="10.0"/>
+                            <limitY/>
+                            <curve name="/sinaxis/position/data" color="#9c27b0"/>
+                            <curve name="/sinaxis/velocity/data" color="#ff9800"/>
+                            <curve name="/sinaxis/torque/data" color="#00bcd4"/>
+                        </plot>
+                    </DockArea>
+                </DockSplitter>
+            </Container>
+        </Tab>
+        <currentTabIndex index="0"/>
+    </tabbed_widget>
+    <use_relative_time_offset enabled="1"/>
+    <Plugins>
+        <plugin ID="ROS2 Topic Subscriber">
+            <selected_topics>
+                <topic name="/sinaxis/current_u"/>
+                <topic name="/sinaxis/current_v"/>
+                <topic name="/sinaxis/current_w"/>
+                <topic name="/sinaxis/position"/>
+                <topic name="/sinaxis/velocity"/>
+                <topic name="/sinaxis/torque"/>
+            </selected_topics>
+        </plugin>
+    </Plugins>
+    <previouslyLoaded_Streamer name="ROS2 Topic Subscriber"/>
+</root>

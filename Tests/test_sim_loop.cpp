@@ -9,7 +9,7 @@
 namespace {
 
 sim::InputProvider constantUvoltInput(double volt) {
-    return [volt](unsigned, double) {
+    return [volt](unsigned, double, const plant::PlantOutput&) {
         plant::PlantInput in;
         in.phaseVoltageUvolt = volt;
         return in;

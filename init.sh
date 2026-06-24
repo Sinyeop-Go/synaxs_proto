@@ -155,6 +155,23 @@ else
   HAVE_ROS2=1
 fi
 
+# 선택적 ROS 시각화 도구 — best-effort(실패해도 파이프라인 계속, 하드게이트 아님).
+# PlotJuggler: /sinaxis/* 토픽(UVW 전류·위치·속도·토크) 시계열 그래프.
+#   실행: ros2 run plotjuggler plotjuggler  (Streaming → ROS2 Topic Subscriber)
+if [[ "$HAVE_ROS2" -eq 1 && -n "$APT_INSTALL" ]]; then
+  _ros_distro="${ROS_DISTRO:-jazzy}"
+  if ros2 pkg prefix plotjuggler >/dev/null 2>&1; then
+    ok "PlotJuggler 발견 (그래프 도구)"
+  else
+    warn "PlotJuggler 미발견 — 설치 시도: ros-${_ros_distro}-plotjuggler-ros"
+    if $APT_INSTALL "ros-${_ros_distro}-plotjuggler-ros"; then
+      ok "PlotJuggler 설치 완료 — ros2 run plotjuggler plotjuggler"
+    else
+      warn "PlotJuggler 설치 실패(네트워크/리포) — 그래프 없이 진행. 수동: sudo apt install ros-${_ros_distro}-plotjuggler-ros"
+    fi
+  fi
+fi
+
 # GoogleTest 는 CMake FetchContent 가 빌드 시 자동 다운로드(별도 설치 불필요)
 ok "GoogleTest: CMake FetchContent 로 자동 획득"
 

@@ -23,6 +23,11 @@ extern "C" {
 #include <stdint.h>
 #include <stdbool.h>
 
+#include "drivers.h"
+#include "current/current.h"
+#include "encoder/encoder.h"
+#include "gatedriver/gatedriver.h"
+#include "temp/temp.h"
 /*------------------------------------------------------------------------------
 ------
 ------    Defines and Types

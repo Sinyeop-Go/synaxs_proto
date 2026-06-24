@@ -27,10 +27,12 @@ std::vector<SimSample> runSimLoop(plant::IMotorPlant&       motorPlant,
     samples.reserve(config.stepCount);
 
     double tSec = 0.0;
+    plant::PlantOutput prevOutput{};  // 첫 틱 피드백 = 정지 상태(zero-init)
     for (unsigned i = 0; i < config.stepCount; ++i) {
-        const plant::PlantInput  in  = inputProvider(i, tSec);
+        const plant::PlantInput  in  = inputProvider(i, tSec, prevOutput);
         const plant::PlantOutput out = motorPlant.step(in, config.dtSec);
         tSec += config.dtSec;
+        prevOutput = out;
 
         SimSample sample;
         sample.tSec   = tSec;

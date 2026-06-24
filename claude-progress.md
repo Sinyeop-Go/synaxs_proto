@@ -9,8 +9,8 @@
 ## 1. 진행률 요약
 
 - **전체 진행률**: 기반 드라이브 코어 완료(7개 모듈), ROS2 모터 plant 시뮬레이션 트랙 착수 직전.
-- **빌드 상태**: ✅ 빌드 가능 / `drive_core`(C) + `motor_plant`(C++ INTERFACE) + `sim_runner`(C++ 실행) + 15개 테스트 타깃 전원 통과 (`ctest` 86 케이스).
-- **현재 단계**: **Phase 4 dq 모델 3종(SPMSM/IPMSM/AFPM) 완료** → Phase 5 착수. done: `...-separation`·`imotorplant-iface`·`gatedriver-pwm`·`sim-loop-skeleton`·`plant-transform`·`pmsm-dq-core`·`mechanical-dynamics`·`spmsm-model`·`ipmsm-model`·`afpm-model`. `feat-drive-core-c`(순수 C FOC 풀루프 — 드라이브↔plant 결선, DummyPlant 교체 지점)가 `in_progress`. **BLDC(옵션)는 건너뜀**(유일하게 새 물리 필요 — 추후). **`DrivePort` 폐기**. plant/ 파일 정책: 역할별 분리, 모델은 `motor_presets.hpp` 프리셋만.
+- **빌드 상태**: ✅ 빌드 가능 / `drive_core`(C, `APP/drive_core.c`+`drive_scheduler.c`) + `motor_plant`(C++ INTERFACE) + `sim_runner`(C++ 16kHz 멀티레이트 폐루프) + 18개 테스트 타깃 전원 통과 (`ctest` 100 케이스).
+- **현재 단계**: **Phase 5 FOC 풀루프 결선(`feat-drive-core-c`) 완료**. done에 `drive-core-c` 추가. **순서 변경: 캐스케이드(`feat-cascade-loops`)보다 먼저 `feat-discrete-timing`(M4, Phase 2)을 `in_progress`로** — 캐스케이드가 전제하는 멀티레이트 데시메이션 토대를 먼저 깐다(의존성 이미 충족). **BLDC(옵션)는 건너뜀**(유일하게 새 물리 필요 — 추후). **`DrivePort` 폐기**. plant/ 파일 정책: 역할별 분리, 모델은 `motor_presets.hpp` 프리셋만. **출력단은 게이트드라이버 `writeDuty` seam 경유 확정**(입력단은 CurrentController 순수함수 직접 주입).
 
 ### 완료된 기반 (drive core, status=done)
 - [x] NVM DAL — CRC-16/32 무결성 (`feat-nvm-dal`)
@@ -24,10 +24,10 @@
 ### ROS2 시뮬레이션 트랙 (status=todo, 상세는 feature_list.json)
 - [x] **Phase 0** 스캐폴딩: [x] 빌드 3분할 / [x] IMotorPlant / [x] 출력단 PWM seam(게이트드라이버 통합, DrivePort 폐기) / [x] 시뮬 루프 골격(틱 루프+CSV+더미 플랜트+플롯)
 - [x] **Phase 1** 변환 계층: plant 내부 UVW↔dq(double, amplitude-invariant, 코어 일치) + round-trip 검증
-- [~] **Phase 2** 전기 동역학: [x] PMSM dq 코어(전류 적분+토크, 1차응답 검증) / [ ] 이산·멀티레이트 타이밍(M4, `feat-discrete-timing`)
+- [x] **Phase 2** 전기 동역학: [x] PMSM dq 코어(전류 적분+토크, 1차응답 검증) / [x] 이산·멀티레이트 타이밍(M4, `feat-discrete-timing` — 62.5μs 박동+÷2/÷4 데시메이션, dt 안정경계)
 - [x] **Phase 3** 기계 동역학 + 전기-기계 커플링 (mechanicalStep + 전기각, 1차응답 검증)
 - [x] **Phase 4** 모델 다형성: [x] SPMSM → [x] IPMSM(릴럭턴스) → [x] AFPM (모두 파라미터=다형성) / BLDC는 옵션·건너뜀
-- [~] **Phase 5** 드라이브 결합: 순수 C 코어 + 캐스케이드 + DS402 + 이식성 (`feat-drive-core-c` in_progress) 리트머스
+- [~] **Phase 5** 드라이브 결합: [x] 순수 C 코어 ↔ plant FOC 풀루프(모든 DAL 경유, `feat-drive-core-c`) / [x] 캐스케이드 속도·위치(`feat-cascade-loops`) / [x] 런타임 모드 전환(`feat-mode-switching`) / [x] DS402 상태머신(`feat-ds402-fsm`) / [ ] 이식성 리트머스(`feat-portability-litmus`)
 - [ ] **Phase 6** ROS2 노드: lock-step /clock + drive_node/plant_node + 토픽 + RViz + rosbag/PlotJuggler
 
 > 전체 설계·이론 커리큘럼: `docs/motor_plant_sim_plan.md` 참조.
@@ -35,6 +35,74 @@
 ---
 
 ## 2. 세션 작업 이력 (Handoff Logs)
+
+### 세션: 2026-06-24 (feat-ds402-fsm — CiA 402 전원/구동 상태머신)
+- **설계**(`docs/Design/ds402-fsm.md`): CiA402 8-상태(Not Ready→Switch On Disabled→Ready→Switched On→Operation Enabled, +Quick Stop/Fault). Controlword(0x6040) 비트마스크 디코드 + Statusword(0x6041) 인코딩. 게이트는 Operation Enabled(+RAMP Quick Stop)에서만 ON.
+- **모듈**(`APP/drive_ds402.{h,c}`, 순수 C·DriveCore 비의존): 추상 입력(Ds402Inputs_t{faultPresent, quickStopComplete})만 주입. `Ds402_Init/SetControlword/Update/Statusword/PowerStageEnabled/QuickStopActive`. Quick Stop 옵션=감속후정지(기본)+즉시차단, `quickStopOption` 확장여지. Fault Reset=bit7 상승에지+고장해소 조건.
+- **글루**(`drive_app`): Ds402_t 보유. `DriveApp_SetControlword/GetStatusword/SetModeOfOperation`(0x6060 1/3/4→POSITION/VELOCITY/CURRENT, 0x6061 display). `DriveApp_BackgroundStep`=보호·정지 이벤트 주입→FSM→GateDriver Enable/Disable + Quick Stop 시 속도0 감속. `DriveCore_CurrentControl`이 `isGateEnabled` 존중(OFF=중립듀티 0.5+전류/외측 PI 리셋, windup방지). SimBridge 인버터 seam은 이미 isGateEnabled 게이팅(상전압 0=coast).
+- **노드**: `sinaxis_node`가 미니 마스터로 Statusword 보고 Controlword(0x06→0x07→0x0F) 발행 → Operation Enabled 자동진입. setModeOfOperation 사용. onBackgroundTick 순서=시퀀서→backgroundStep(게이트 결정)→ISR 320배치→publish.
+- **검증**: RED 확인(FSM 게이트권한 무력화→통합테스트 실패)→복원→GREEN. Tests/test_ds402.cpp 8(부팅 자동천이·시동시퀀스+Statusword·Disable Voltage·Quick Stop RAMP/DISABLE·Fault 진입·리셋·PowerStageEnabled 게이팅·모드매핑) + test_cascade.cpp 통합1(시동시퀀스 완료해야 구동). ctest **115/115**(106→115, 회귀0). ROS 노드 velocity **20.01** 추종(시동시퀀스 경유 enable).
+- **다음**: `feat-portability-litmus`(C 코어 ROS 비의존 독립빌드) 또는 Quick Stop 감속 프로파일 정교화. in_progress 비어있음(다음 피처 선택 필요).
+
+### 세션: 2026-06-24 (feat-mode-switching — 런타임 모드 전환, 무충격)
+- **배경**: 사용자 질문 "속도모드로 돌다가 멈추고 위치모드로 전환은 어떻게?" → 기존 구조는 모드가 "훅 NULL 여부"로 암묵 결정되어 런타임 전환 불가(루프 선택·ISR 레이스·적분기 windup 3문제). DS402 *Modes of Operation* 최소 선행 구현(A안)으로 처리.
+- **설계**(`docs/Design/mode-switching.md`): 명시적 `DriveMode_t`(CURRENT/VELOCITY/POSITION) + `mode` 필드. 스케줄러가 mode로 외측 루프 게이팅(분주+훅NULL+mode AND). `DriveCore_SetMode`=무충격: 새 모드 활성 외측 루프 적분기 리셋 + 목표를 현재 측정 스냅샷으로 씨딩(오차0) + **mode 쓰기 최후(ISR 원자성)**. 정책=무조건 전환+씨딩(정지 후 전환은 권장 절차, 추후 DS402 담당).
+- **구현**: `drive_core.{h,c}`(enum/필드/SetMode, Init 기본=CURRENT) · `drive_scheduler.c`(mode 게이팅) · `drive_app.{h,c}`(DriveApp_SetMode) · `sim_bridge.hpp`(setMode) · `sinaxis_node.cpp`(configure→setMode→setTarget). **주의: 기본 mode=CURRENT라 기존 cascade/scheduler 테스트가 암묵 모드에 의존 → setMode/core.mode 명시 추가(필연 수정).**
+- **검증**: RED 확인(게이팅 무력화 시 CURRENT/VELOCITY 게이팅 테스트 실패)→복원→GREEN. Tests/test_drive_scheduler.cpp **+6케이스**(3모드 게이팅·적분기 리셋·측정값 씨딩·정지후전환 토크무점프). ctest **106/106**(100→106, 회귀0). ROS `sinaxis_node` 클린 빌드.
+- **다음**: `feat-ds402-fsm`(in_progress) — 정지확인→모드변경 절차를 상태머신(Switch On Disabled→…→Operation Enabled)으로. SetMode가 그 위에 얹힐 토대.
+
+### 세션: 2026-06-18 (DriveApp — 시뮬/MCU 공유 펌웨어 구조 + ROS 시각화)
+- **ROS 시각화 데모**: `ros/`(URDF=Dynamixel-Q 풍 세로형→받침대에 세움, 노드=SimBridge+PmsmPlant→/joint_states, launch+rviz). 단독 CMake(colcon 불필요). 3모드(current/velocity/position) RViz 확인. **RViz 검증법 확립**: Xvfb 헤드리스 렌더+PIL 픽셀 측정(`/tmp/cap.sh`). RViz 조명 한계(정면 평면만 색 선명, 곡면·윗면 어둠) 정량 확인 → 검정 본체+TF축 회전표시로 마무리.
+- **DriveApp 펌웨어 계층 추가**(`APP/drive_app.{h,c}`, 포터블 C): MCU main과 동형 구조. ① `DriveApp_Init(bindDrivers, gains…)` 드라이버 등록+초기화 / ② `DriveApp_BackgroundStep` 백그라운드 슈퍼루프 / ③ `DriveApp_OnAdcEoc` = PWM동기 ADC-EOC ISR(센서 snap→위치→속도→토크). 드라이버 바인딩만 플랫폼별(시뮬=`simBindDrivers`(mock), MCU=HAL).
+- **SimBridge 리팩터**: DriveCore/scheduler 직접보유 → `DriveApp_t` 사용. "ADC/모터 하드웨어 대역"으로 명확화(plant→raw주입=ADC, DriveApp_OnAdcEoc, 듀티→상전압=인버터). `sinaxis_node`도 init→백그라운드루프→가상 ADC-EOC 배치 구조로 재작성.
+- **검증**: ctest **100/100**, ROS 노드 velocity 12.01 추종. MCU 포팅 시 `platform/<target>/`에 HAL bind + 같은 DriveApp 호출만 추가하면 됨.
+
+### 결정 확정 (아키텍처) — 2026-06-18
+- **① ISR 구조 = (A) 스케줄러 + hook 유지**: `DriveScheduler_Tick`이 `DriveCore_ReadSensors → 위치/속도 hook(데시메이션) → DriveCore_CurrentControl` 오케스트레이션. 평평한 ISR(B)로 안 감. 이유: 외측 루프/모드 교체·재구성 용이, 단계별 테스트. (현재 코드가 이미 이 형태 — 변경 없음)
+- **② 이식성 = (2-유지) 포터블 C 유지**: drive_core는 C·float·DAL 함수포인터 경계 유지. "시뮬 우선"의 의미 = **DAL 경계까지만 구현, HAL/레지스터/사이클예산 등 MCU 전용 작업은 나중에**. 시뮬은 경계를 mock으로 채우고 MCU는 추후 HAL로 교체(코어 불변). (현재 이미 이 형태 — 변경 없음)
+
+### 세션: 2026-06-17 (리팩터 — 센서 1회 읽기/스냅샷 공유, 스케줄러 유지)
+- **사용자 피드백 반영(메모리 isr-read-sensors-once-shared-snapshot)**: 센서를 박동당 **1회만** 읽어 스냅샷에 저장하고 그 스텝의 모든 루프(전류·속도·위치)가 공유. 외측 hook이 `encoder_get_data`를 재호출하거나 직전 틱 센서를 쓰던(1-tick 지연) 구조 제거. **DriveScheduler는 유지**(사용자 요청).
+- **drive_core 분리**: `DriveCore_CurrentIsr` → `DriveCore_ReadSensors`(센서→`snap*` 필드 + 보호) + `DriveCore_CurrentControl`(스냅샷→FOC→듀티). 외측 hook(`SpeedLoopHook`/`PositionLoopHook`)은 `snapMechVelRadSec`/`snapMechAngleRad` 사용. `DriveScheduler_Tick` 순서 = ReadSensors → 위치/속도 hook(데시메이션) → CurrentControl.
+- **Q2 오해 해소**: 위치·속도 제어 로직은 처음부터 drive_core(포터블 C) 한 벌만 — SimBridge는 게인 설정+hook 등록(배선)만, 제어 재구현 아님.
+- **검증**: 전체 `ctest` **100/100**(회귀0). sim_runner·cascade 동작 동일. 설계 문서(discrete-timing·cascade-loops) 갱신.
+
+### 세션: 2026-06-17 (feat-cascade-loops 완료 — 속도·위치 캐스케이드)
+- **캐스케이드 완료**: 멀티레이트 스케줄러 hook에 외측 PI 연결. `PID_Controller_t`(Control/pid) 재사용. 지령 흐름 위치→속도지령→속도→전류지령(i_q)→전류.
+- **drive_core 추가(포터블 C)**: `DriveCore_SpeedLoopHook`(ω 피드백→i_q 지령, 8kHz)·`DriveCore_PositionLoopHook`(θ 피드백→속도 지령, 4kHz) + `InitSpeed/PositionLoop`·`SetTargetVelocity/Position`. 루프 dt=기본박동×분주(속도 125μs, 위치 250μs). 위치는 P 주체(Ki=0), 속도는 PI.
+- **SimBridge**: `configureSpeedLoop`/`configurePositionLoop`(hook 등록+게인) + `setTargetVelocity/Position`.
+- **검증(증거)**: RED→GREEN. `Tests/test_cascade.cpp` 3케이스: 속도 ω=20 추종(±1), 부하 0.1N·m 외란 억제(적분 보상, ±1.5), 위치 3rad 수렴(±0.1)+ω→0 정착(±0.5). 게인(속도 Kp=0.05/Ki=5/한계5A, 위치 Kp=20/P주체/한계50rad/s) 1회 GREEN. 전체 `ctest` **100/100**(97→100, 회귀0). 설계: `docs/Design/cascade-loops.md`.
+- **다음 태스크**: Phase 5 잔여 — **[`feat-ds402-fsm`]**(in_progress) DS402/CiA402 상태머신(APP/fsm·od 골격 활용) 또는 **[`feat-portability-litmus`]**(C 코어 ROS 비의존 독립빌드 — drive_core는 이미 순수 C라 형식화만). BLDC(옵션)는 건너뜀.
+
+### 세션: 2026-06-17 (feat-discrete-timing 완료 — 멀티레이트 스케줄러 M4)
+- **멀티레이트 스케줄러 완료**: 사용자 사양(1kHz 대역폭, ADC 16kHz) 반영. `APP/drive_scheduler.{h,c}`(C): **62.5μs 기본 박동** + ÷2(속도 8kHz)/÷4(위치 4kHz) 카운터 데시메이션. 외측 루프는 hook 함수포인터(NULL 허용) — `feat-cascade-loops`가 채움. 실행 순서 위치→속도→전류 ISR(표준 캐스케이드). `DriveScheduler_Tick`이 곧 MCU ADC ISR의 시뮬 대응물.
+- **SimBridge 통합**: `DriveScheduler_Tick` 경유로 구동, 기본 박동 62.5μs로 정렬(sim_runner·테스트 Ts·dt=62.5e-6, 스텝수 ×1.6).
+- **서브스텝 불필요 확정**: 전기 시정수 L/R=10ms ≫ 62.5μs(1/160) → 단일 Euler 안정. plant 서브스텝 안 만듦(over-engineering 회피).
+- **검증(증거)**: RED→GREEN. `Tests/test_drive_scheduler.cpp` 4케이스: 케이던스(16박동→전류16/속도8/위치4), NULL hook 안전, 위치<속도 외측순서, **dt 안정경계**(62.5μs 1A 수렴 vs 30ms>2L/R=20ms 발산). 전체 `ctest` **97/97**(93→97, 회귀0). sim_runner 16kHz 3200틱 end-to-end 정상. 설계: `docs/Design/discrete-timing.md`.
+- **다음 태스크**: **[`feat-cascade-loops`]**(in_progress, Phase 5) 속도·위치 PI 제어기 본체를 스케줄러 hook(`speedLoopHook`/`positionLoopHook`)에 연결. 위치(4kHz)→속도 지령, 속도(8kHz)→전류 지령(`DriveCore.targetIqAmp`). 외측 루프는 엔코더 θ/ω 피드백 사용.
+
+### 세션: 2026-06-17 (feat-drive-core-c 재오픈·충실 보강 — 모든 DAL 경유 FOC 루프)
+- **모든 DAL 경유 충실 결선 완료**: 사용자 지적("시뮬도 모든 DAL 경유, 입력단 우회 금지" — 메모리 sim-must-use-all-dals)에 따라 입력단(전류·엔코더)을 DAL 정식 경유로 재배선. **목적**: sim mock을 그대로 MCU HAL로 교체하는 그림이 전 채널에서 성립.
+- **신규 구조 (C 코어 + C++ 브리지 분리)**:
+  - `APP/drive_core.{h,c}`(순수 C ISR, = 미래 main): `DriveCore_CurrentIsr`가 전류×3·엔코더·VDC·온도·게이트드라이버 DAL을 모두 경유. 보호(OVP/UVP/OTP/UTP/OSP)→`GateDriver_Disable`. 정책설정=`DriveCore_Init`, 하드웨어 함수포인터 바인딩=외부.
+  - `sim/sim_bridge.{hpp,cpp}`(C++ SimulationBridge): plant 물리량→raw 센서 역변환 주입(`Mock_*_SetRawAdc`)→`DriveCore_CurrentIsr`→캡처 듀티→상전압→plant. `FocDrive` 대체.
+  - `mocks/mock_current` **3채널 확장**: `Mock_Current_SetRawAdc(channel, raw)`, 채널=`pInstance` 인덱스. (기존 `current_test` 갱신)
+- **제거**: `sim/foc_drive.{hpp,cpp}`·`Tests/test_foc_drive.cpp`·`foc_drive_test` 타깃·`docs/Design/drive-core-c.md`(전부 FocDrive 자료).
+- **결정 확정**: A=`APP/drive_core`(하위폴더 없음), B=sim_bridge 대체, C=feat-drive-core-c 재오픈, D=`SetRawAdc(ch,raw)`. NVM DAL은 모터구동 무관 → application 단계 보류.
+- **검증(증거)**: RED→GREEN. `Tests/test_sim_bridge.cpp` 7케이스(센서 라운드트립 전류×3·엔코더·VDC / 전DAL경유 / DAL경유 i_q추종 / 온도OTP·VDC UVP 보호 coast). 전체 `ctest` **93/93**(91→93, 회귀0). `sim_runner` 모든 DAL 경유 end-to-end 정상(토크·속도 FocDrive판과 동일 = 충실). 설계: `docs/Design/drive-core-faithful-dal.md`.
+- **i_q 추종 잔차 메모**: ~15%(0.17/0.2)는 비결합 PI의 dq 교차결합(ω_e·L·i) 외란 — 양자화 아님(센서 라운드트립으로 분리검증). 디커플링 FF는 후속.
+- **남은 orphan**: `sim/dummy_plant.hpp` 미사용(sim_runner가 PmsmPlant 사용) — `sim-loop-skeleton.md` 참조라 보류.
+- **다음 태스크**: **[`feat-discrete-timing`]**(M4, in_progress) 멀티레이트 스케줄러 — 62.5μs(16kHz) 기본 박동 + ÷2(속도 8kHz)/÷4(위치 4kHz) 데시메이션. `DriveCore_CurrentIsr`를 매 박동 호출하는 스케줄러 골격. 서브스텝 불필요(전기 시정수 10ms ≫ 62.5μs). 그 위에 캐스케이드(속도·위치 PI).
+
+### 세션: 2026-06-17 (feat-drive-core-c 완료 — FOC 풀루프 폐루프 결선)
+- **`feat-drive-core-c` 완료**: 드라이브 C 코어(`CurrentController`) ↔ `PmsmPlant`(C++)를 sim 폐루프로 결선. 신규 `sim/foc_drive.{hpp,cpp}` — `FocDrive` 어댑터(InputProvider 형태) + `dutyToPhaseVoltage` 인버터 seam(`v=(duty−0.5)·Vdc`). `sim/sim_loop`의 `InputProvider`에 `prevOutput` 인자 추가(폐루프 표현, 틱 루프 재사용). `sim_runner` DummyPlant→PmsmPlant+FocDrive 교체.
+- **핵심 설계 정정(사용자 피드백)**: 출력단은 **반드시 게이트드라이버 `writeDuty` mock seam 경유**(실 신호 체인 + 저장된 출력단 결정 + mock 주석의 SimulationBridge 의도와 일치). 입력단은 `CurrentController_Update`가 이미 순수 함수라 mock 미경유 직접 주입. 듀티→상전압 변환은 mock 캡처(`GetLastDuty`)를 읽는 바인딩 계층에 격리.
+- **결정 확정**: (a) θ_e=`electricalAngleRad(θ_m,P)`, (b) 입력단 직접주입+출력단 게이트드라이버 seam, (c) 단일 dt(멀티레이트·서브스텝은 M4 `feat-discrete-timing`).
+- **검증(증거)**: RED(foc_drive 부재 configure 실패)→GREEN. `Tests/test_foc_drive.cpp` 5케이스: 인버터 중심값·**i_q 0.2A 추종(오차<0.03)**·무지령 정지유지·**출력단 seam 통과**·게이트 차단 coast. 전체 `ctest` **91/91**(86→91, 회귀 0). `sim_runner` 2000틱 end-to-end 정상(토크·속도·상전류 비영, 고속 전압포화는 물리적 정상).
+- **남은 정리(orphan)**: `sim/dummy_plant.hpp`가 미사용 — sim_runner 유일 사용처였음. `docs/Design/sim-loop-skeleton.md`가 참조 중이라 보류(삭제 시 doc 참조 동반 갱신 필요).
+- **다음 태스크 (Next Steps)**:
+  1. **[`feat-cascade-loops`]** (현재 in_progress, Phase 5) 전류 루프 위에 속도→위치 루프를 카운터 데시메이션(멀티레이트)으로 캐스케이드. 16kHz 전류 기준. `FocDrive`의 targetIq를 속도 루프 출력으로 구동하는 구조.
+  2. **[`feat-ds402-fsm`]**, **[`feat-portability-litmus`]** (Phase 5 나머지). **[`feat-discrete-timing`]**(M4) dt 안정성/서브스텝.
 
 ### 세션: 2026-06-15 (feat-afpm-model 완료 — Phase 4 dq 모델 3종 종료)
 - **`feat-afpm-model` 완료 (새 물리 코드 0)**: `motor_presets.hpp`에 `afpmPreset()`(축방향 자속 — R=0.5, Ld=Lq=0.005, λm=0.15, P=8 등) 추가. `PmsmPlant`·물리 모듈 불변.

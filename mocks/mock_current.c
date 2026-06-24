@@ -16,6 +16,7 @@
 ------------------------------------------------------------------------------*/
 #include "mock_current.h"
 #include <stddef.h>
+#include <stdint.h>
 
 /*------------------------------------------------------------------------------
 ------
@@ -28,8 +29,14 @@
 ------    Private variables
 ------
 ------------------------------------------------------------------------------*/
-static uint16_t g_mockRawAdc = 0;
+static uint16_t g_mockRawAdc[MOCK_CURRENT_CHANNELS] = {0};
 static CurrentResult_t g_mockHwError = CURRENT_RESULT_OK;
+
+// pInstance(채널 인덱스)를 안전하게 해석. NULL → 채널 0(단일채널 호환).
+static uint8_t mock_channelOf(const CurrentInterface_t* pIntf) {
+    uintptr_t ch = (uintptr_t)pIntf->pInstance;
+    return (ch < MOCK_CURRENT_CHANNELS) ? (uint8_t)ch : 0U;
+}
 
 /*------------------------------------------------------------------------------
 ------
@@ -45,7 +52,7 @@ static CurrentResult_t mock_readRaw(CurrentInterface_t* pIntf, uint16_t* pRawVal
         return g_mockHwError;
     }
 
-    *pRawValue = g_mockRawAdc;
+    *pRawValue = g_mockRawAdc[mock_channelOf(pIntf)];
     return CURRENT_RESULT_OK;
 }
 
@@ -69,8 +76,10 @@ static CurrentResult_t mock_readRaw(CurrentInterface_t* pIntf, uint16_t* pRawVal
 void register_current_mock(CurrentInterface_t* pCurrentInterface) {
     if (pCurrentInterface != NULL) {
         pCurrentInterface->readRaw = mock_readRaw;
-        // 초기화
-        g_mockRawAdc = 0;
+        // 초기화 (전 채널)
+        for (uint8_t ch = 0; ch < MOCK_CURRENT_CHANNELS; ++ch) {
+            g_mockRawAdc[ch] = 0;
+        }
         g_mockHwError = CURRENT_RESULT_OK;
     }
 }
@@ -81,8 +90,10 @@ void unregister_current_mock(CurrentInterface_t* pCurrentInterface) {
     }
 }
 
-void Mock_Current_SetRawAdc(uint16_t rawValue) {
-    g_mockRawAdc = rawValue;
+void Mock_Current_SetRawAdc(uint8_t channel, uint16_t rawValue) {
+    if (channel < MOCK_CURRENT_CHANNELS) {
+        g_mockRawAdc[channel] = rawValue;
+    }
 }
 
 void Mock_Current_SetHwError(CurrentResult_t errorState) {

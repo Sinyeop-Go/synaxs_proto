@@ -2,7 +2,12 @@
   "project": "sinaxis-proto",
   "description": "PMSM 서보 드라이브 펌웨어 + ROS2 모터 plant 시뮬레이션 피처 트래커. 평면 배열 + 의존성 그래프 + 상태 머신.",
   "stateMachine": {
-    "states": ["todo", "in_progress", "done", "blocked"],
+    "states": [
+      "todo",
+      "in_progress",
+      "done",
+      "blocked"
+    ],
     "transitions": [
       "todo -> in_progress",
       "in_progress -> done",
@@ -70,11 +75,14 @@
       "id": "feat-current-controller",
       "name": "FOC Current Controller",
       "description": "Clarke→Park→dq PI→역Park→SVPWM 전류 제어기 (MCU 이식 대상 C 코어)",
-      "dependencies": ["feat-current-dal", "feat-gatedriver-dal", "feat-encoder-dal"],
+      "dependencies": [
+        "feat-current-dal",
+        "feat-gatedriver-dal",
+        "feat-encoder-dal"
+      ],
       "status": "done",
       "evidence": "Tests/test_current_controller.cpp Google Test 통과 (ctest)"
     },
-
     {
       "id": "feat-build-separation",
       "name": "빌드 타깃 3분할 (drive-C / plant-C++ / ros-node-C++)",
@@ -87,7 +95,9 @@
       "id": "feat-imotorplant-iface",
       "name": "IMotorPlant C++ 인터페이스",
       "description": "Phase 0. 모든 모터 모델이 공유하는 경계. PlantInput(v_u,v_v,v_w,v_dc)/PlantOutput(theta_m,omega_m,i_uvw,torque) 구조체 + MotorParams + reset()/step(dt)/setLoadTorque() 순수가상.",
-      "dependencies": ["feat-build-separation"],
+      "dependencies": [
+        "feat-build-separation"
+      ],
       "status": "done",
       "evidence": "plant/imotorplant.hpp(namespace plant, double, camelCase+단위접미사) + MotorParams/PlantInput/PlantOutput 값타입. motor_plant INTERFACE 라이브러리 + imotorplant_test 계약 테스트 4케이스(기본값/다형성/reset/부하토크) 통과. ctest 51/51(회귀 0). docs/Requirements/imotorplant.md + docs/Design/imotorplant.md."
     },
@@ -95,7 +105,9 @@
       "id": "feat-gatedriver-pwm",
       "name": "게이트드라이버 PWM 듀티 출력 seam",
       "description": "Phase 0. 별도 DrivePort/PwmInterface 모듈을 만들지 않고(중복·YAGNI), 기존 GateDriverInterface_t에 writeDuty 함수포인터 + GateDriver_SetDuty + PwmDuty_t를 추가. 입력단(current/encoder/vdc) DAL seam과 대칭으로 출력단을 게이트드라이버 단일 추상화에 둠. 시뮬=mock이 SimulationBridge로 듀티 전달, MCU=벤더 PWM HAL. PWM 펄스/데드타임 생성은 여전히 타이머 위임. Fault 래치 시 0 듀티 강제(하드 안전).",
-      "dependencies": ["feat-build-separation"],
+      "dependencies": [
+        "feat-build-separation"
+      ],
       "status": "done",
       "evidence": "gatedriver_test 8/8 통과(신규 SetDutyForwardsWhenNotFault/SetDutyForcesZeroOnFault/SetDutyNullHandling). 전체 ctest 54/54 통과(51→54, 회귀 0). RED 선행 확인(컴파일 실패→GREEN). docs Requirements/Design gatedriver 갱신(Decision Log 4.4)."
     },
@@ -103,7 +115,9 @@
       "id": "feat-sim-loop-skeleton",
       "name": "시뮬 루프 골격 + 로깅 + 플롯",
       "description": "Phase 0. 고정 dt 틱 시뮬레이션 루프 골격(sim/sim_loop) + CSV 데이터 로깅(writeCsv, 캡처와 분리) + Python/matplotlib 플롯 스크립트(scripts/plot_sim.py, θ·ω·T). placeholder DummyPlant(feat-spmsm-model에서 교체)로 개루프 구동. ROS 무의존, motor_plant 인터페이스만 의존.",
-      "dependencies": ["feat-imotorplant-iface"],
+      "dependencies": [
+        "feat-imotorplant-iface"
+      ],
       "status": "done",
       "evidence": "sim_loop_test 5/5 통과(ProducesRequestedSampleCount/TimeAdvancesByFixedDt/DummyPlantAcceleratesUnderPositiveInput/InvalidConfigReturnsEmpty/WriteCsvCreatesHeaderAndRows). RED 선행(스텁 4실패)→GREEN. sim_runner 스모크: 2000틱→CSV 2001행, ω 0→19rad/s(1차응답 타당). 전체 ctest 59/59(54→59, 회귀 0). docs Requirements/Design/Tests/sim-loop-skeleton 작성."
     },
@@ -111,7 +125,9 @@
       "id": "feat-plant-transform",
       "name": "Plant 내부 UVW↔dq 변환 (M1)",
       "description": "Phase 1. plant 내부에서 abc→αβ(Clarke)→dq(Park) 및 역변환을 double로 구현(plant/plant_transform). amplitude-invariant 컨벤션으로 드라이브 코어(Control/foc, float)와 통일. 코어 float FOC_*는 미사용·불변(A안). round-trip 및 균형 3상→dq 상수(DC) + 코어 일치 검증.",
-      "dependencies": ["feat-imotorplant-iface"],
+      "dependencies": [
+        "feat-imotorplant-iface"
+      ],
       "status": "done",
       "evidence": "plant_transform_test 5/5 통과(ClarkeInvClarkeRoundTrip/ParkInvParkRoundTrip/FullRoundTrip/BalancedSinusoidGivesConstantDq/ConventionMatchesDriveCore). ConventionMatchesDriveCore가 plant(double)≈코어 FOC_*(float) float오차내 일치 입증. RED 선행(스텁 5실패)→GREEN. 전체 ctest 64/64(59→64, 회귀 0). docs Requirements/Design/Tests/plant-transform 작성."
     },
@@ -119,7 +135,9 @@
       "id": "feat-pmsm-dq-core",
       "name": "PMSM dq 동역학 코어 (M2)",
       "description": "Phase 2. dq 좌표 전류 적분(Forward Euler). v_d/v_q 전압식, speed coupling(ω_e·L·i), 토크식 T=(3/2)P[λm·iq+(Ld-Lq)id·iq]. 회전자 클램프 step 전압→전기 시정수 L/R 1차 응답 확인. plant/pmsm_dq(pmsmDqStep+pmsmTorqueNm, double, 순수함수). SPMSM/IPMSM 공통 — 파라미터(MotorParams)만 차이. IMotorPlant 결선은 feat-spmsm-model.",
-      "dependencies": ["feat-plant-transform"],
+      "dependencies": [
+        "feat-plant-transform"
+      ],
       "status": "done",
       "evidence": "pmsm_dq_test 5/5 통과(SingleStepFromZeroMatchesAnalytic/SpeedCouplingCrossTermSigns/FirstOrderResponseRotorClamped/TorqueEquationSalientAndNonSalient/InvalidParamsReturnsPrevUnchanged). 회전자클램프 1차응답 τ=Ld/R·정상상태 v_d/R 검증, speed coupling 부호·토크식(돌극/비돌극) 해석값 일치. RED 선행(스텁 5실패)→GREEN. 전체 ctest 69/69(64→69, 회귀 0). docs Requirements/Design/Tests/pmsm-dq-core 작성."
     },
@@ -127,15 +145,19 @@
       "id": "feat-discrete-timing",
       "name": "이산 적분 & 멀티레이트 타이밍 (M4)",
       "description": "Phase 2. dt 안정성 경계(최빠른 시정수의 1/10 이하), 필요 시 RK4 승급, plant tick>전류>속도>위치 카운터 데시메이션, 단위 일관성·적분 순서 1-tick 지연 관리. dt 스윕으로 발산 임계점 관찰.",
-      "dependencies": ["feat-pmsm-dq-core"],
-      "status": "todo",
-      "evidence": ""
+      "dependencies": [
+        "feat-pmsm-dq-core"
+      ],
+      "status": "done",
+      "evidence": "DONE 2026-06-17: 멀티레이트 스케줄러. APP/drive_scheduler.{h,c}(C): 62.5μs 기본 박동 + ÷2(속도 8kHz)/÷4(위치 4kHz) 카운터 데시메이션, 외측 루프 hook(NULL 허용 — cascade가 채움), 위치→속도→전류 ISR 순서. SimBridge가 DriveScheduler_Tick 경유로 구동, 기본 박동 62.5μs 정렬. 서브스텝 불필요 확정(전기 시정수 10ms ≫ 62.5μs). RED→GREEN: Tests/test_drive_scheduler.cpp 4케이스(케이던스 16/8/4, NULL hook 안전, 위치<속도 순서, Forward Euler dt 안정경계: 62.5μs 수렴 vs 30ms>2L/R 발산). ctest 97/97(93→97, 회귀0). sim_runner 16kHz end-to-end 정상."
     },
     {
       "id": "feat-mechanical-dynamics",
       "name": "기계 동역학 + 전기-기계 커플링 (M3)",
       "description": "Phase 3. J·dω/dt=T-B·ω-τ_load, dθ/dt=ω, θ_e=P·θ_m 피드백. plant/mechanical(mechanicalStep semi-implicit Euler + electricalAngleRad [0,2π) 래핑, double, 순수함수). 정상상태 ω=(T-τ_load)/B, 기계 시정수 J/B.",
-      "dependencies": ["feat-pmsm-dq-core"],
+      "dependencies": [
+        "feat-pmsm-dq-core"
+      ],
       "status": "done",
       "evidence": "mechanical_test 6/6 통과(SingleStepMatchesAnalytic/SteadyStateSpeedFromConstantTorque/LoadTorqueReducesSteadySpeed/AngleIntegratesVelocity/ElectricalAngleWrap/InvalidParamsReturnsPrevUnchanged). 기계 1차응답 τ=J/B·정상상태 (T-τ_load)/B 검증. RED 선행(스텁 6실패)→GREEN. 전체 ctest 75/75(69→75, 회귀 0). docs Requirements/Design/Tests/mechanical-dynamics 작성."
     },
@@ -143,7 +165,9 @@
       "id": "feat-spmsm-model",
       "name": "SPMSM 모델 (Ld=Lq)",
       "description": "Phase 4. IMotorPlant 구현체 첫 모델. plant/pmsm_plant(PmsmPlant) — 변환(M1)+전기(M2)+기계(M3)를 한 틱(상전압→clarke→park→pmsmDqStep→토크→mechanicalStep→θ_e→invPark→invClarke→상전류)으로 조립. 단일 dt·단일 θ_e(시작시점). SPMSM=Ld=Lq 파라미터. 다형성 계약 검증 기준 모델. ※ sim_runner의 DummyPlant 교체는 회전자각 피드백 구동(FOC) 필요 → Phase 5로 연기.",
-      "dependencies": ["feat-mechanical-dynamics"],
+      "dependencies": [
+        "feat-mechanical-dynamics"
+      ],
       "status": "done",
       "evidence": "pmsm_plant_test 6/6 통과(ResetThenZeroInputStaysAtRest/UsableThroughIMotorPlantInterface/QAxisVoltageSpinsRotorUp/ReverseQAxisVoltageReversesDirection/HigherLoadGivesLowerSteadySpeed/SpmsmProducesPositiveTorqueUnderQAxisDrive). field-aligned 구동으로 가속→정착·부호·부하 의존 검증(전기↔기계 폐루프 배선). RED 선행(핵심 4실패)→GREEN. 전체 ctest 81/81(75→81, 회귀 0). docs Requirements/Design/Tests/spmsm-model 작성."
     },
@@ -151,7 +175,9 @@
       "id": "feat-ipmsm-model",
       "name": "IPMSM 모델 (Ld≠Lq, 릴럭턴스 토크)",
       "description": "Phase 4. 매입형. Ld≠Lq로 릴럭턴스 토크 항이 살아있음. 같은 PmsmPlant 코드에 MotorParams(Ld≠Lq)만 바꿔 동작(다형성=파라미터). plant/motor_presets.hpp(spmsmPreset/ipmsmPreset, 헤더 전용)에 프리셋. 새 물리 파일 없음.",
-      "dependencies": ["feat-spmsm-model"],
+      "dependencies": [
+        "feat-spmsm-model"
+      ],
       "status": "done",
       "evidence": "ipmsm_model_test 3/3 통과(PresetsSanity/SamePlantCodeRunsIpmsm/ReluctanceTorqueActiveForIpmsm). 코드 불변 — Ld≠Lq 프리셋만으로 PmsmPlant 가속 + 릴럭턴스 토크 (3/2)P(Ld-Lq)id·iq 활성 입증. RED(motor_presets.hpp 부재 컴파일실패)→GREEN. 전체 ctest 84/84(81→84, 회귀 0). docs Requirements/Design/Tests/ipmsm-model 작성."
     },
@@ -159,7 +185,9 @@
       "id": "feat-afpm-model",
       "name": "AFPM 모델 (파라미터 교체)",
       "description": "Phase 4. 축방향 자속. dq 코어 동일, 파라미터만 교체해 수용되는지 확인(인터페이스 무변경 입증). motor_presets.hpp에 afpmPreset 추가 + 테스트. ipmsm-model과 동일 패턴(새 물리 없음).",
-      "dependencies": ["feat-spmsm-model"],
+      "dependencies": [
+        "feat-spmsm-model"
+      ],
       "status": "done",
       "evidence": "afpm_model_test 2/2 통과(AfpmPresetSanity/SamePlantCodeRunsAfpm). 코드 불변 — afpmPreset(극쌍수8 등) 추가만으로 같은 PmsmPlant 가속. RED(afpmPreset 미정의 컴파일실패)→GREEN. 전체 ctest 86/86(84→86, 회귀 0). docs Requirements/Design/Tests/afpm-model 작성. SPMSM/IPMSM/AFPM 다형성=파라미터 확정."
     },
@@ -167,7 +195,9 @@
       "id": "feat-bldc-model",
       "name": "(옵션) BLDC 사다리꼴 + 6-step",
       "description": "Phase 4 옵션. 사다리꼴 역기전력 e(θ_e), 홀센서 모델, 6-step 정류. dq가 아닌 abc 역기전력 프로파일 직접. 6-step 정류 검증 시에만.",
-      "dependencies": ["feat-mechanical-dynamics"],
+      "dependencies": [
+        "feat-mechanical-dynamics"
+      ],
       "status": "todo",
       "evidence": ""
     },
@@ -175,31 +205,51 @@
       "id": "feat-drive-core-c",
       "name": "드라이브 코어 순수 C + FOC 풀루프",
       "description": "Phase 5. drive 코어를 순수 C로, DAL 함수포인터(게이트드라이버 writeDuty 등) 뒤에 하드웨어 격리. 실제 FOC(Clarke/Park/SVPWM)를 plant에 물려 풀 루프. no malloc / float 통일 / 표준 C / ISR 모양 고정주기 함수. sim 측에서 드라이브 코어(C) ↔ PmsmPlant(C++) 결선 — sim_runner의 DummyPlant 교체 지점.",
-      "dependencies": ["feat-gatedriver-pwm", "feat-spmsm-model"],
-      "status": "in_progress",
-      "evidence": ""
+      "dependencies": [
+        "feat-gatedriver-pwm",
+        "feat-spmsm-model"
+      ],
+      "status": "done",
+      "evidence": "DONE 2026-06-17 (재오픈·충실 보강): 모든 DAL 경유 FOC 풀루프. FocDrive(입력단 우회) 제거 → 신규 APP/drive_core.{h,c}(순수 C ISR: 전류×3·엔코더·VDC·온도·게이트드라이버 DAL 전부 경유, 보호 OVP/UVP/OTP/OSP→게이트차단) + sim/sim_bridge.{hpp,cpp}(C++ 센서 에뮬레이션: 물리→raw 주입/듀티→상전압). mock_current 3채널 확장(Mock_Current_SetRawAdc(ch,raw), pInstance=채널). RED→GREEN: Tests/test_sim_bridge.cpp 7케이스(센서 라운드트립 전류×3·엔코더·VDC / 전DAL경유 / DAL경유 i_q추종 / 온도OTP·VDC UVP 보호 coast). ctest 93/93(91→93, 회귀0). sim_runner 모든 DAL 경유 end-to-end 정상. mock↔HAL 교체 전 채널 성립."
     },
     {
       "id": "feat-cascade-loops",
       "name": "캐스케이드 제어 루프 (전류→속도→위치)",
       "description": "Phase 5. 전류 루프 → 속도 루프 → 위치 루프 순으로 닫으며 멀티레이트 적용. 16kHz 전류 루프 기준 데시메이션.",
-      "dependencies": ["feat-drive-core-c"],
-      "status": "todo",
-      "evidence": ""
+      "dependencies": [
+        "feat-drive-core-c"
+      ],
+      "status": "done",
+      "evidence": "DONE 2026-06-17: 속도·위치 캐스케이드. drive_core에 PID 재사용 외측 루프 추가 — DriveCore_SpeedLoopHook(ω→i_q 지령)/PositionLoopHook(θ→속도 지령) + InitSpeed/PositionLoop·SetTargetVelocity/Position. 스케줄러 hook에 연결(속도 8kHz, 위치 4kHz), 루프 dt=기본박동×분주. SimBridge configureSpeed/PositionLoop API. RED→GREEN: Tests/test_cascade.cpp 3케이스(속도 ω=20 추종, 부하 0.1Nm 외란 억제, 위치 3rad 수렴+ω→0 정착). ctest 100/100(97→100, 회귀0)."
+    },
+    {
+      "id": "feat-mode-switching",
+      "name": "런타임 모드 전환 (토크/속도/위치, 무충격)",
+      "description": "Phase 5. DS402 Modes of Operation 최소 선행 구현(A안). 명시적 DriveMode_t(CURRENT/VELOCITY/POSITION)로 스케줄러가 외측 루프를 게이팅. DriveCore_SetMode는 새 모드에서 활성화되는 외측 루프의 적분기 리셋 + 목표를 현재 측정 스냅샷으로 씨딩(무충격) + mode 쓰기 최후(ISR 원자성). 정지 후 전환 절차는 DS402가 담당.",
+      "dependencies": [
+        "feat-cascade-loops"
+      ],
+      "status": "done",
+      "evidence": "DONE 2026-06-24: 런타임 모드 전환. drive_core에 DriveMode_t enum + mode 필드 + DriveCore_SetMode(무충격: 적분기 리셋+측정값 씨딩, mode 쓰기 최후). 스케줄러 Tick에 mode 게이팅(분주+훅NULL+mode AND). drive_app DriveApp_SetMode 위임, SimBridge::setMode, sinaxis_node configure→setMode→setTarget 정리. RED→GREEN(게이팅 무력화 시 Current/Velocity 게이팅 테스트 실패 확인): Tests/test_drive_scheduler.cpp +6케이스(CURRENT/VELOCITY/POSITION 게이팅, 적분기 리셋, 측정값 씨딩, 정지 후 전환 토크 무점프). ctest 106/106(100→106, 회귀0). ROS sinaxis_node 클린 빌드. 설계: docs/Design/mode-switching.md."
     },
     {
       "id": "feat-ds402-fsm",
       "name": "DS402/CiA402 드라이브 상태머신",
-      "description": "Phase 5. CiA402 표준 드라이브 프로파일 상태머신 + 상태 천이 이벤트 핸들러.",
-      "dependencies": ["feat-drive-core-c"],
-      "status": "todo",
-      "evidence": ""
+      "description": "Phase 5. CiA402 표준 드라이브 프로파일 상태머신 + 상태 천이 이벤트 핸들러 + Modes of Operation(0x6060/0x6061).",
+      "dependencies": [
+        "feat-drive-core-c",
+        "feat-mode-switching"
+      ],
+      "status": "done",
+      "evidence": "DONE 2026-06-24: CiA402 8-상태 머신. APP/drive_ds402.{h,c}(순수 C, DriveCore 비의존): Controlword(0x6040) 비트마스크 디코드, 8상태 천이, Statusword(0x6041) 인코딩, Quick Stop(옵션 RAMP_THEN_DISABLE 기본+DISABLE_DRIVE, quickStopOption 확장여지), Fault Reaction→Fault+Fault Reset 에지·고장해소 조건, PowerStageEnabled 게이팅, Modes of Operation(int8). DriveApp 글루: Ds402_t 보유, SetControlword/GetStatusword/SetModeOfOperation(1/3/4→POSITION/VELOCITY/CURRENT), BackgroundStep(보호·정지 이벤트 주입→FSM→GateDriver Enable/Disable+QuickStop 속도0). DriveCore_CurrentControl이 isGateEnabled 존중(OFF=중립듀티+PI리셋, windup방지). sinaxis_node가 미니 마스터 시퀀서로 Operation Enabled 자동진입. RED→GREEN(FSM 게이트권한 무력화시 통합테스트 실패 확인): Tests/test_ds402.cpp 8 + test_cascade.cpp 통합1. ctest 115/115(106→115, 회귀0). ROS 노드 velocity 20.01 추종(시동시퀀스 경유). 설계: docs/Design/ds402-fsm.md."
     },
     {
       "id": "feat-portability-litmus",
       "name": "이식성 리트머스 (ROS 비의존 독립빌드)",
       "description": "Phase 5. C 코어가 ROS/C++ 의존 없이 독립 컴파일 + munit 단위테스트 통과. 빌드 분리로 경계 강제(코어에 ROS 누수 시 이식성 깨짐).",
-      "dependencies": ["feat-drive-core-c"],
+      "dependencies": [
+        "feat-drive-core-c"
+      ],
       "status": "todo",
       "evidence": ""
     },
@@ -207,7 +257,9 @@
       "id": "feat-lockstep-clock",
       "name": "Lock-step 가상시간 (/clock + use_sim_time)",
       "description": "Phase 6. /clock 토픽 발행 + 전 노드 use_sim_time=true로 결정론적 lock-step. 가상시간(적분 dt) vs 벽시계 분리. N번 돌려도 동일 결과.",
-      "dependencies": ["feat-sim-loop-skeleton"],
+      "dependencies": [
+        "feat-sim-loop-skeleton"
+      ],
       "status": "todo",
       "evidence": ""
     },
@@ -215,7 +267,10 @@
       "id": "feat-drive-node",
       "name": "drive_node (ROS2 C++ 래퍼)",
       "description": "Phase 6. FOC→SVPWM→인버터. DC 링크는 노드 내부 상태. 16kHz 전류 루프는 토픽이 아닌 노드 내부 가상 틱. extern C로 C 코어를 얇게 감쌈.",
-      "dependencies": ["feat-drive-core-c", "feat-lockstep-clock"],
+      "dependencies": [
+        "feat-drive-core-c",
+        "feat-lockstep-clock"
+      ],
       "status": "todo",
       "evidence": ""
     },
@@ -223,7 +278,10 @@
       "id": "feat-plant-node",
       "name": "motor_plant_node (ROS2 C++ 래퍼)",
       "description": "Phase 6. UVW 상전압 입력→dq 적분→토크→기계 적분. 전기 시정수상 더 촘촘하면 내부 2~4 서브스텝 적분(plant만 32~64kHz) 또는 RK4.",
-      "dependencies": ["feat-spmsm-model", "feat-lockstep-clock"],
+      "dependencies": [
+        "feat-spmsm-model",
+        "feat-lockstep-clock"
+      ],
       "status": "todo",
       "evidence": ""
     },
@@ -231,7 +289,10 @@
       "id": "feat-topic-wiring",
       "name": "토픽 배선 + 커스텀 msg",
       "description": "Phase 6. /motor/phase_voltage, /motor/phase_current, /motor/encoder 연결. 고정밀 피드백 정합 시 i/θ/ω를 공통 타임스탬프 커스텀 msg로 묶음.",
-      "dependencies": ["feat-drive-node", "feat-plant-node"],
+      "dependencies": [
+        "feat-drive-node",
+        "feat-plant-node"
+      ],
       "status": "todo",
       "evidence": ""
     },
@@ -239,7 +300,9 @@
       "id": "feat-joint-states-rviz",
       "name": "joint_states + URDF RViz 시각화",
       "description": "Phase 6. θ_m → /joint_states 퍼블리시, URDF가 RViz에서 3D 모션으로 움직이는지. RViz=3D 모션 전용(파형 아님).",
-      "dependencies": ["feat-plant-node"],
+      "dependencies": [
+        "feat-plant-node"
+      ],
       "status": "todo",
       "evidence": ""
     },
@@ -247,7 +310,9 @@
       "id": "feat-rosbag-plot",
       "name": "rosbag2 기록 + PlotJuggler 파형",
       "description": "Phase 6. 관심 토픽(UVW,i_uvw,i_dq,θ,ω,torque) rosbag2 기록(고주파/저주파 토픽 분리) → PlotJuggler/matplotlib 오프라인 오실로스코프식 파형 분석.",
-      "dependencies": ["feat-topic-wiring"],
+      "dependencies": [
+        "feat-topic-wiring"
+      ],
       "status": "todo",
       "evidence": ""
     }

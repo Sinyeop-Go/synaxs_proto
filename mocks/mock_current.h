@@ -45,6 +45,7 @@ extern "C" {
 ------    Macro
 ------
 ------------------------------------------------------------------------------*/
+#define MOCK_CURRENT_CHANNELS 3U   // U, V, W 3상 (각 채널 독립 raw 주입)
 
 /*------------------------------------------------------------------------------
 ------
@@ -72,11 +73,14 @@ void register_current_mock(CurrentInterface_t* pCurrentInterface);
 void unregister_current_mock(CurrentInterface_t* pCurrentInterface);
 
 /**
- * @brief Set custom raw ADC value for the Mock to return.
- * 
+ * @brief Set custom raw ADC value for a specific phase channel.
+ *
+ * 채널은 CurrentInterface_t.pInstance 에 실린 인덱스로 식별된다(NULL → 채널 0).
+ *
+ * @param channel  채널 인덱스 (0=U, 1=V, 2=W). 범위 밖이면 무시.
  * @param rawValue 16-bit raw ADC value
  */
-void Mock_Current_SetRawAdc(uint16_t rawValue);
+void Mock_Current_SetRawAdc(uint8_t channel, uint16_t rawValue);
 
 /**
  * @brief Set hardware error to be returned by readRaw.

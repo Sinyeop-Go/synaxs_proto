@@ -52,7 +52,7 @@ protected:
 // 1. 오프셋 교정 (Calibration) - 런타임 동적 샘플 지정 및 0 입력 시 기본 매크로 256 검증
 TEST_F(CurrentTest, OffsetCalibration_DynamicSamplesAndDefault) {
     // 1-1) 100개 샘플 동적 지정 테스트
-    Mock_Current_SetRawAdc(2048); // 제로 전류일 때 2048 ADC 유입으로 가정
+    Mock_Current_SetRawAdc(0, 2048); // 제로 전류일 때 2048 ADC 유입으로 가정
     CurrentResult_t res = Current_StartCalibration(&currentIntf, 100);
     EXPECT_EQ(res, CURRENT_RESULT_CALIBRATING);
     EXPECT_EQ(currentIntf.state, CURRENT_RESULT_CALIBRATING);
@@ -116,7 +116,7 @@ TEST_F(CurrentTest, ScalingAndLpfFiltering) {
     // lpfAlpha = 0.5 설정
     currentIntf.lpfAlpha = 0.5f;
     currentIntf.actualCurrent = 0.0f;
-    Mock_Current_SetRawAdc(3000);
+    Mock_Current_SetRawAdc(0, 3000);
 
     // 1회 갱신: 0.0 + 0.5 * (10.0 - 0.0) = 5.0 A
     Current_Update(&currentIntf);
@@ -138,7 +138,7 @@ TEST_F(CurrentTest, OcpGlitchFilterAndLatchMode) {
     currentIntf.isOcpLatch = true;
 
     // ADC 4000 입력 -> (4000 - 2000) * 0.01 = 20.0 A (OCP 한계인 10A 초과)
-    Mock_Current_SetRawAdc(4000);
+    Mock_Current_SetRawAdc(0, 4000);
 
     // 1틱 초과: OCP 트리거되지 않음 (카운터 1)
     CurrentResult_t res = Current_Update(&currentIntf);
@@ -146,13 +146,13 @@ TEST_F(CurrentTest, OcpGlitchFilterAndLatchMode) {
     EXPECT_EQ(currentIntf.cntOcpTicks, 1);
 
     // 중간에 다시 정상 수준 복귀 시 카운터 리셋 검증
-    Mock_Current_SetRawAdc(2500); // 5.0 A
+    Mock_Current_SetRawAdc(0, 2500); // 5.0 A
     res = Current_Update(&currentIntf);
     EXPECT_EQ(res, CURRENT_RESULT_OK);
     EXPECT_EQ(currentIntf.cntOcpTicks, 0);
 
     // 다시 과전류 주입
-    Mock_Current_SetRawAdc(4000); // 20.0 A
+    Mock_Current_SetRawAdc(0, 4000); // 20.0 A
     Current_Update(&currentIntf); // 1틱
     Current_Update(&currentIntf); // 2틱
     res = Current_Update(&currentIntf); // 3틱 -> OCP 감지!
@@ -161,7 +161,7 @@ TEST_F(CurrentTest, OcpGlitchFilterAndLatchMode) {
     EXPECT_EQ(currentIntf.cntOcpTicks, 3);
 
     // 안전 범위로 돌아왔으나 OCP 래치 모드이므로 잠겨 있어야 함 (Latch)
-    Mock_Current_SetRawAdc(2000); // 0.0 A
+    Mock_Current_SetRawAdc(0, 2000); // 0.0 A
     res = Current_Update(&currentIntf);
     EXPECT_EQ(res, CURRENT_RESULT_OCP);
     EXPECT_FLOAT_EQ(Current_GetCurrent(&currentIntf), 0.0f); // 값은 변환되나 에러 상태 유지
@@ -183,12 +183,12 @@ TEST_F(CurrentTest, OcpAutoRecoveryMode) {
     currentIntf.isOcpLatch = false; // 자동 복구
 
     // OCP 트리거
-    Mock_Current_SetRawAdc(4000); // 20.0 A
+    Mock_Current_SetRawAdc(0, 4000); // 20.0 A
     CurrentResult_t res = Current_Update(&currentIntf);
     EXPECT_EQ(res, CURRENT_RESULT_OCP);
 
     // 안전 범위로 돌아오면 자동으로 OK 복구
-    Mock_Current_SetRawAdc(2500); // 5.0 A
+    Mock_Current_SetRawAdc(0, 2500); // 5.0 A
     res = Current_Update(&currentIntf);
     EXPECT_EQ(res, CURRENT_RESULT_OK);
     EXPECT_EQ(currentIntf.state, CURRENT_RESULT_OK);
@@ -204,7 +204,7 @@ TEST_F(CurrentTest, OcpNegativeValueDetection) {
     currentIntf.isOcpLatch = true;
 
     // ADC 500 입력 -> (500 - 2000) * 0.01 = -15.0 A (절댓값 15A는 10A보다 큼)
-    Mock_Current_SetRawAdc(500);
+    Mock_Current_SetRawAdc(0, 500);
     CurrentResult_t res = Current_Update(&currentIntf);
     EXPECT_EQ(res, CURRENT_RESULT_OCP);
 }
